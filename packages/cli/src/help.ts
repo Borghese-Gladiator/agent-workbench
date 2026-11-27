@@ -43,10 +43,12 @@ Run the proof checks. A test claim keeps its last pass when the files that it li
   --json          Print the result as JSON.
 
 To guide the test writer, write notes in .awb/prove.md in the worktree.`,
-  ship: `usage: awb ship [--output <file>] [--json]
+  ship: `usage: awb ship [--changes <file>] [--output <file>] [--json]
 
 Ship the work.
 
+  --changes <file> Put the text of the file under "Changes" in the PR body. Write one bullet for each changed file,
+                   with a short note. With no file, the PR lists the changed files from git.
   --output <file>  Put the text of the file in a "Test Code Output" block of the PR body.
                    Use it for the output of a test run in another place, for example on a prod instance.
   --json           Print the result as JSON.`,
