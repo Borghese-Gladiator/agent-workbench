@@ -109,4 +109,4 @@ Add these claims to the task, so `awb prove` checks the PWA:
 - 360px and 1440px both look intentional.
 - Loading, empty and error states exist.
 - You removed every decoration that adds no meaning.
-- You took a screenshot of each main screen, in dark mode at 1440px, and compared it with the checks in `design.md`. Fix each difference before you commit.
+- You took a screenshot of each main screen, in dark mode at 1440px, and compared it with the checks in `design.md`. Fix each difference before you commit. Save it to `proof/screens/<claim id>.png` for each claim with `"screenshot":true`, or the gate fails that claim.

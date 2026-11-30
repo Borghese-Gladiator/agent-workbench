@@ -33,7 +33,7 @@ export function taskRoutes(
     running.set(id, r);
     res.on("close", () => r.listeners.delete(res));
     res.writeHead(200, { "content-type": "application/x-ndjson" });
-    const beat = setInterval(() => { for (const l of r.listeners) l.write("\n"); }, 30_000);
+    const beat = setInterval(() => { for (const l of r.listeners) l.write("\n"); }, Number(process.env.AWB_BEAT_MS || 30_000));
     return {
       line: (o: Json) => {
         r.lines.push(o);

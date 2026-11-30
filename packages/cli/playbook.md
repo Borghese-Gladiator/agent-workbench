@@ -7,6 +7,7 @@ You work inside Agent Workbench (`awb`). The workbench tracks this session and p
 1. Make a branch for the task: `git checkout -b awb/<short-name>`.
 2. Write the claims. A claim is one sentence that is true or false, and that a browser test can prove false. Name the labels that a user sees, for example "X wins" or "Reset scores".
    If a claim is about logic that a page does not show (an engine, a rule, a calculation), add `"proof":"test"` to it. A separate session then proves it with an integration test in the repo test framework, not in a browser. Write the input and the result, for example "After the event B moves to 14:00, replan keeps the event A at 10:00 in every option".
+   If a claim needs a dark-mode screenshot at 1440px, add `"screenshot":true` to it. The gate fails the claim when `proof/screens/<claim id>.png` is missing. `build-ui.md` asks for this file for each main screen.
 3. Create the task. Each task needs a `context` and a `description`. They become the first two sections of the PR body.
    - `context` is the reason for the work, from the view of the product. For a bugfix, say what the user sees and who it affects. Say why the work is needed now.
    - `description` is what changes in the code. For a bugfix, say the cause and the fix. Say what the PR does not change.
