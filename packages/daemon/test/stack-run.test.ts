@@ -79,6 +79,43 @@ test("a failed workaround is still undone", async () => {
   assert.equal(readFileSync(join(root, "trace"), "utf8"), "on\noff\n");
 });
 
+const phased = (root: string, extra: string) =>
+  parseRecipe(`## repos
+- app: ${root}
+
+${extra}
+
+## services
+### one
+ready: test -f ${root}/one.ready
+\`\`\`sh
+echo started >> ${root}/trace; touch ${root}/one.ready; sleep 30
+\`\`\`
+
+## checks
+### Trial active
+Look.
+`);
+
+test("a before workaround runs before the services, and undo runs after they stop", async () => {
+  const root = dir();
+  const r = phased(root, "## workarounds\n### gate\nwhen: before\n```apply\necho apply >> {repo.app}/trace\n```\n```undo\necho undo >> {repo.app}/trace\n```");
+  const v = await startValidation("demo", r, opts(join(dir(), "out")));
+  await v.stop();
+  assert.equal(readFileSync(join(root, "trace"), "utf8"), "apply\nstarted\nundo\n");
+});
+
+for (const [name, section, msg] of [
+  ["a failed preflight", "## preflight\n```sh\necho broken; exit 2\n```", /environment problem, not a feature failure/],
+  ["a failed verify", "## verify\n```sh\nexit 4\n```", /verify failed, the data did not land/],
+] as const) {
+  test(`${name} stops the run and starts no later step`, async () => {
+    const root = dir();
+    await assert.rejects(startValidation("demo", phased(root, section), opts(join(dir(), "out"))), msg);
+    assert.equal(existsSync(join(root, "trace")), name === "a failed verify");
+  });
+}
+
 const base: Evidence = { recipe: "r", folder: "/f", services: [{ name: "a", ready: true }], state: {}, workarounds: [{ name: "w", applied: true, undone: true }], checks: [{ name: "c", screenshot: "/f/screenshots/c.png" }] };
 
 const cases: [string, Partial<Evidence>, string | null][] = [

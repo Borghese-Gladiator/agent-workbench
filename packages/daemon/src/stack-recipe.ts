@@ -4,13 +4,15 @@ import { sectionOf } from "./run-md.ts";
 
 export type Service = { name: string; cwd: string; ready: string; timeoutSec: number; start: string };
 export type Step = { cwd: string; cmd: string };
-export type Workaround = { name: string; cwd: string; apply: string; undo: string };
+export type Workaround = { name: string; cwd: string; when: "before" | "after"; apply: string; undo: string };
 export type Check = { name: string; setup: string | null; hint: string };
 export type Recipe = {
   repos: Record<string, string>;
+  preflight: Step[];
   services: Service[];
   seed: Step | null;
   workarounds: Workaround[];
+  verify: Step[];
   checks: Check[];
 };
 export type Vars = { repo: Record<string, string>; state: Record<string, string>; home: string };
@@ -50,6 +52,13 @@ export function parseRecipe(text: string): Recipe {
     return name;
   };
 
+  const steps = (name: string): Step[] => {
+    const body = sectionOf(text, name);
+    if (!body) return [];
+    const cwd = repoName(field(body, "cwd"), `'## ${name}'`);
+    return blocks(body).map((cmd) => ({ cwd, cmd }));
+  };
+
   const services = subsections(sectionOf(text, "services")).map(([name, body]): Service => {
     const ready = field(body, "ready");
     if (!ready) throw new Error(`service '${name}' has no 'ready:' line`);
@@ -67,7 +76,9 @@ export function parseRecipe(text: string): Recipe {
     const apply = labeled(body, "apply");
     const undo = labeled(body, "undo");
     if (!apply || !undo) throw new Error(`workaround '${name}' needs an \`\`\`apply block and an \`\`\`undo block`);
-    return { name, cwd: repoName(field(body, "cwd"), `workaround '${name}'`), apply, undo };
+    const when = field(body, "when") ?? "after";
+    if (when !== "before" && when !== "after") throw new Error(`workaround '${name}': when must be 'before' or 'after', not '${when}'`);
+    return { name, cwd: repoName(field(body, "cwd"), `workaround '${name}'`), when, apply, undo };
   });
 
   const checks = subsections(sectionOf(text, "checks")).map(([name, body]): Check => ({
@@ -78,7 +89,7 @@ export function parseRecipe(text: string): Recipe {
   if (!checks.length) throw new Error("recipe has no '### <state>' check under '## checks'");
 
   for (const m of text.matchAll(/\{repo\.([\w-]+)\}/g)) if (!repos[m[1]]) throw new Error(`recipe uses {repo.${m[1]}} but '## repos' has no ${m[1]}`);
-  return { repos, services, seed, workarounds, checks };
+  return { repos, preflight: steps("preflight"), services, seed, workarounds, verify: steps("verify"), checks };
 }
 
 export function expand(s: string, vars: Vars): string {

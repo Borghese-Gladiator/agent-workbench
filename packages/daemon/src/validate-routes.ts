@@ -32,6 +32,8 @@ export function validateRoutes(home: string, activeRuns: () => number, log: Log)
       const b = await body();
       const file = recipePath(home, String(b.recipe ?? ""));
       if (!existsSync(file)) return send(404, { error: `no recipe: write ${file}` }), true;
+      const same = [...live.values()].find((l) => l.recipe === b.recipe);
+      if (same) return send(409, { error: `validation ${same.id} of recipe ${b.recipe} is running; its ports are fixed, so run awb validate stop first` }), true;
       if (activeRuns() + live.size >= currentLimit(home)) return send(409, { error: `${activeRuns() + live.size} stacks are running and the limit is ${currentLimit(home)}` }), true;
       let recipe;
       try {

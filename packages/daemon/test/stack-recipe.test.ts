@@ -55,7 +55,7 @@ test("parses every section", () => {
   assert.deepEqual(r.repos, { app: "/tmp/app", ui: "/tmp/ui" });
   assert.deepEqual(r.services.map((s) => [s.name, s.cwd, s.timeoutSec]), [["backend", "app", 120], ["frontend", "ui", 30]]);
   assert.equal(r.seed?.cmd, "echo company={repo.app}");
-  assert.deepEqual(r.workarounds, [{ name: "gate", cwd: "ui", apply: "seed on", undo: "seed off" }]);
+  assert.deepEqual(r.workarounds, [{ name: "gate", cwd: "ui", when: "after", apply: "seed on", undo: "seed off" }]);
   assert.deepEqual(r.checks.map((c) => [c.name, c.setup]), [["Trial active", "echo plan=trial"], ["No access", null]]);
 });
 
@@ -68,6 +68,14 @@ for (const [name, from, to, msg] of [
 ] as const) {
   test(`rejects ${name}`, () => assert.throws(() => parseRecipe(OK.replace(from, to)), msg));
 }
+
+test("a workaround defaults to after, preflight and verify parse, and a bad when is refused", () => {
+  const r = parseRecipe(OK.replace("## seed", "## preflight\n```sh\ndoctor\n```\n\n## verify\ncwd: ui\n```sh\ncheck\n```\n\n## seed"));
+  assert.equal(r.workarounds[0].when, "after");
+  assert.deepEqual(r.preflight, [{ cwd: "app", cmd: "doctor" }]);
+  assert.deepEqual(r.verify, [{ cwd: "ui", cmd: "check" }]);
+  assert.throws(() => parseRecipe(OK.replace("### gate\ncwd: ui", "### gate\ncwd: ui\nwhen: never")), /when must be/);
+});
 
 test("expand fills variables and rejects a missing one", () => {
   const vars = { repo: { app: "/a" }, state: { id: "7" }, home: "/h" };

@@ -67,7 +67,23 @@ export async function startValidation(
     return { evidence: e, gate: validateGate(e) };
   };
 
+  const applyWorkarounds = async (when: "before" | "after") => {
+    for (const [i, w] of recipe.workarounds.entries()) {
+      if (w.when !== when) continue;
+      log(`apply ${w.name}`);
+      workarounds[i].applied = true;
+      const r = await sh(w.apply, w.cwd);
+      if (r.code !== 0) throw new Error(`workaround ${w.name} failed: ${r.out.trim().slice(-500)}`);
+    }
+  };
+
   try {
+    for (const p of recipe.preflight) {
+      log(`preflight: ${p.cmd.split("\n")[0]}`);
+      const r = await sh(p.cmd, p.cwd);
+      if (r.code !== 0) throw new Error(`environment problem, not a feature failure: preflight failed: ${r.out.trim().slice(-500)}`);
+    }
+    await applyWorkarounds("before");
     for (const [i, s] of recipe.services.entries()) {
       log(`start ${s.name}`);
       stops.push(startService(expand(s.start, vars), recipe.repos[s.cwd], join(folder, "stack", `${slug(s.name)}.log`)));
@@ -80,11 +96,11 @@ export async function startValidation(
       if (r.code !== 0) throw new Error(`seed failed: ${r.out.trim().slice(-500)}`);
       for (const m of (r.stdout ?? "").matchAll(/^([\w-]+)=(.*)$/gm)) vars.state[m[1]] = m[2].trim();
     }
-    for (const [i, w] of recipe.workarounds.entries()) {
-      log(`apply ${w.name}`);
-      workarounds[i].applied = true;
-      const r = await sh(w.apply, w.cwd);
-      if (r.code !== 0) throw new Error(`workaround ${w.name} failed: ${r.out.trim().slice(-500)}`);
+    await applyWorkarounds("after");
+    for (const v of recipe.verify) {
+      log(`verify: ${v.cmd.split("\n")[0]}`);
+      const r = await sh(v.cmd, v.cwd);
+      if (r.code !== 0) throw new Error(`verify failed, the data did not land: ${r.out.trim().slice(-500)}`);
     }
   } catch (err) {
     await stop();
