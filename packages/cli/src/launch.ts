@@ -7,7 +7,7 @@ import { quote } from "../../daemon/src/run-md.ts";
 import { HOOK_EVENTS } from "./hook-send.ts";
 
 export const DEFAULT_PLAYBOOK = fileURLToPath(new URL("../playbook.md", import.meta.url));
-export const SKILLS_DIR = fileURLToPath(new URL("../skills", import.meta.url));
+export const SKILLS_DIR = fileURLToPath(new URL("../plugin/skills/feat", import.meta.url));
 export const HOOK_SCRIPT = fileURLToPath(new URL("./hook-send.ts", import.meta.url));
 export const PLUGIN_DIR = fileURLToPath(new URL("../plugin", import.meta.url));
 
