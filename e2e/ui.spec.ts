@@ -266,6 +266,14 @@ test("Reviews groups the open PR, and links to its changes", async ({ page }) =>
   await shot(page, "5-reviews");
 });
 
+test("a Reviews row opens the task view, which plays the video of its claim", async ({ page }) => {
+  await page.goto("/#/reviews");
+  await row(page, "Scoreboard").getByRole("link", { name: "Scoreboard" }).click();
+  await expect(page).toHaveURL(new RegExp(`#/task/${T1}$`));
+  await page.locator("details.claim").first().locator("summary").click();
+  await expect(page.locator("details.claim").first().locator("video")).toBeVisible();
+});
+
 test("Verification lists the latest gate of each task and opens its evidence", async ({ page }) => {
   await page.goto("/#/verification");
   await expect(row(page, "Footer")).toContainText("Failed");
@@ -409,6 +417,20 @@ test("a task that is not failed has no action buttons", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Retry" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Drop" })).toHaveCount(0);
   await expect(page.getByRole("link", { name: /Open draft PR #1/ })).toBeVisible();
+});
+
+test("the task view of a shipped task plays the video of its claim", async ({ page }) => {
+  await page.goto(`/#/task/${T1}`);
+  await expect(page.getByRole("heading", { name: "Claims" })).toBeVisible();
+  await page.locator("details.claim").first().locator("summary").click();
+  const video = page.locator("video").first();
+  await expect(video).toBeVisible();
+  const src = (await video.getAttribute("src"))!;
+  expect(src).toMatch(/^\/files\?path=.*\.webm$/);
+  const res = await page.request.get(src);
+  expect(res.status()).toBe(200);
+  expect(res.headers()["content-type"]).toContain("video/webm");
+  await shot(page, "7b-task-video");
 });
 
 test("Logs filters, searches, expands an entry, and the task page links to its logs", async ({ page }) => {

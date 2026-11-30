@@ -37,6 +37,12 @@ test("all rules hold: the gate passes and lists the evidence", () => {
   assert.deepEqual(g.rows[0].videos, ["/p/C1: a/video"]);
 });
 
+test("a passed claim keeps its screenshot path for the PR body", () => {
+  const g = runGate(base([spec("C1: a", {}, ["video", "trace", "screenshot"]), spec("C2: b")]));
+  assert.equal(g.rows[0].videos.length, 1);
+  assert.deepEqual(g.rows.map((r) => r.status), ["PASS", "PASS"]);
+});
+
 for (const [name, input, reason, failed] of [
   ["no test for a claim", base([spec("C1: a")]), "no test", ["C2"]],
   ["a claim id only as a prefix of another", base([spec("C1: a"), spec("C22: b")]), "no test", ["C2"]],

@@ -1,6 +1,6 @@
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -78,11 +78,11 @@ console.log(JSON.stringify({ type: "result", subtype: "success", num_turns: 4, t
 
 const GH = `
 import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
-import { basename, join } from "node:path";
+import { join } from "node:path";
 
 const w = process.env.AWB_E2E_WORK;
 const file = join(w, "gh.json");
-const s = existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : { prs: {}, assets: {} };
+const s = existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : { prs: {} };
 const a = process.argv.slice(2);
 appendFileSync(join(w, "gh-calls.txt"), a.join(" ") + "\\n");
 const save = () => writeFileSync(file, JSON.stringify(s));
@@ -102,17 +102,10 @@ switch (a[0] + " " + a[1]) {
     console.log(JSON.stringify({ number: n, url: url(n), state: "OPEN" }));
     break;
   }
-  case "release view":
-    if (!s.assets[a[2]]) process.exit(1);
-    console.log(JSON.stringify({ assets: s.assets[a[2]].map((n) => ({ name: n, url: "https://example.com/" + n })) }));
+  case "pr edit":
     break;
-  case "release create":
-    s.assets[a[2]] = [];
-    save();
-    break;
-  case "release upload":
-    s.assets[a[2]].push(...a.slice(3).filter((x) => x !== "--clobber").map((f) => basename(f)));
-    save();
+  case "repo view":
+    console.log(JSON.stringify({ nameWithOwner: "example/demo" }));
     break;
 }
 `;
@@ -192,4 +185,19 @@ test("the browser test of the UI passes", async () => {
     env: { ...env, AWB_URL: api, AWB_T1: ids[0], AWB_T2: ids[1], AWB_T3: ids[2] },
   });
   assert.equal(r.code, 0, r.stdout + r.stderr);
+});
+
+test("ship makes no gh release call, never moves the PR out of draft, and puts no mp4 in the body", async () => {
+  const calls = readFileSync(join(work.dir, "gh-calls.txt"), "utf8").split("\n").filter(Boolean);
+  assert.deepEqual(calls.filter((c) => c.startsWith("release")), [], "ship called gh release");
+  assert.deepEqual(calls.filter((c) => /^pr ready|--ready\b/.test(c)), [], "ship moved the PR out of draft");
+  const body = readFileSync(join(home, "tasks", ids[0], "proof", "pr-body.md"), "utf8");
+  assert.doesNotMatch(body, /\.mp4/, "the PR body links an mp4");
+  assert.match(body, /## Test Plan\n\n- \[x\] The proof tests pass/);
+});
+
+test("the claim video stays on disk after ship", () => {
+  const proof = join(home, "tasks", ids[0], "proof");
+  const videos = readdirSync(proof, { recursive: true }).filter((f) => String(f).endsWith(".webm"));
+  assert.ok(videos.length, `no webm file in ${proof}: ${readdirSync(proof).join(", ")}`);
 });

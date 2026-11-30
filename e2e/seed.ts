@@ -1,4 +1,4 @@
-import { mkdirSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { openStore } from "../packages/daemon/src/store.ts";
@@ -37,7 +37,16 @@ const { stack } = stacks.set({
 const [done, failed] = stack.tasks;
 
 const ok = stacks.startAttempt(done.id, session.id);
-stacks.saveGate(ok, { pass: true, head: "a".repeat(40), reasons: [], rows: [{ id: "C1", tests: 1, status: "PASS", reasons: [], videos: [], traces: [] }] });
+const proof = join(home, "tasks", done.id, "proof");
+mkdirSync(proof, { recursive: true });
+writeFileSync(join(proof, "v1.webm"), "webm");
+writeFileSync(join(proof, "t1.zip"), "zip");
+stacks.saveGate(ok, {
+  pass: true,
+  head: "a".repeat(40),
+  reasons: [],
+  rows: [{ id: "C1", tests: 1, status: "PASS", reasons: [], videos: [join(proof, "v1.webm")], traces: [join(proof, "t1.zip")] }],
+});
 stacks.endAttempt(ok);
 stacks.setStatus(done.id, "done");
 

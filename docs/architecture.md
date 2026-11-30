@@ -34,7 +34,7 @@ flowchart TB
     home["$AWB_HOME/tasks/&lt;id&gt;/<br/>claims.md, proof-tests/,<br/>proof/, playwright.config.ts"]
     repo["Repo and worktrees<br/>feature code only"]
     app["App under test<br/>started from the run file<br/>AWB_HOME/repos/repo.run.md"]
-    gh["GitHub<br/>branches, draft PRs,<br/>video assets"]
+    gh["GitHub<br/>branches, draft PRs,<br/>screenshot branch"]
     logs["$AWB_HOME/logs/<br/>awb.YYYY-MM-DD.jsonl"]
     loki["Alloy, Loki, Grafana<br/>optional"]
   end
@@ -142,7 +142,7 @@ sequenceDiagram
   S->>D: awb ship
   D->>F: gate runs again from disk
   alt gate passes
-    D->>G: scan for secrets, push, upload videos, open draft PR
+    D->>G: scan for secrets, push, upload screenshots, open draft PR
     D-->>S: PR URL
   else gate fails
     D-->>S: refusal and claim table
