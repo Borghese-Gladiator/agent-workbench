@@ -5,18 +5,19 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSyn
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { gateFromDisk, prove, seedCache, seedCopy, writerLimit } from "../src/prove.ts";
+import { isWindows } from "../src/paths.ts";
 import type { Task } from "../src/stacks.ts";
 
 const fakeClaude = (file: string, body: string) => {
   writeFileSync(`${file}.mjs`, `import { readFileSync, copyFileSync, appendFileSync, writeFileSync, readdirSync } from "node:fs";\nreadFileSync(0);\n${body}\n`);
-  if (process.platform === "win32") writeFileSync(file, `@"${process.execPath}" "${file}.mjs" %*\r\n`);
+  if (isWindows()) writeFileSync(file, `@"${process.execPath}" "${file}.mjs" %*\r\n`);
   else {
     writeFileSync(file, `#!/bin/sh\nexec "${process.execPath}" "${file}.mjs" "$@"\n`);
     chmodSync(file, 0o755);
   }
 };
 
-const claudePath = (root: string) => join(root, process.platform === "win32" ? "claude.cmd" : "claude");
+const claudePath = (root: string) => join(root, isWindows() ? "claude.cmd" : "claude");
 
 const RESULT = (cost: number, turns: number) => `console.log(JSON.stringify({ type: "result", subtype: "success", num_turns: ${turns}, total_cost_usd: ${cost} }));`;
 
