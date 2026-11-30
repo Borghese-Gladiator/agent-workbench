@@ -62,10 +62,17 @@ export function SessionView({ d, id }: { d: Data; id: string }) {
     ${repeats.map(
       ([cmd, n]) => html`<div class="callout warn" role="alert">
         <b>Same command ran ${n} times</b> <code>${cmd}</code>
-        <p><button onClick=${() => setFilter({ kind: "Bash", cmd })}>Show the ${n} calls</button></p>
+        <p><button onClick=${() => {
+          setFilter({ kind: "Bash", cmd });
+          document.getElementById("calls")?.scrollIntoView({ block: "start" });
+        }}>Show the ${n} calls</button></p>
       </div>`,
     )}
-    <div class="toolbar"><${Seg} label="Tool kind" value=${filter.cmd !== undefined ? "" : filter.kind} options=${options} onPick=${(k: string) => setFilter({ kind: k })} /></div>
+    <div class="toolbar" id="calls"><${Seg} label="Tool kind" value=${filter.cmd !== undefined ? "" : filter.kind} options=${options} onPick=${(k: string) => setFilter({ kind: k })} />
+      ${filter.cmd !== undefined
+        ? html` <span class="muted">Showing ${shown.length} of ${list.length} calls: <code>${filter.cmd}</code></span> <button onClick=${() => setFilter({ kind: "All" })}>Clear</button>`
+        : null}
+    </div>
     ${list.length
       ? html`<table>
           <thead><tr><th>Time</th><th>Tool</th><th>Summary</th><th class="num">Duration</th></tr></thead>

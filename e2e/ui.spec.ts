@@ -235,6 +235,21 @@ test("Runs shows the stopped run, and the quiet and lost sessions", async ({ pag
   await shot(page, "4-runs");
 });
 
+test("Show the calls filters a session to one repeated command, says so, and Clear resets it", async ({ page }) => {
+  const call = (i: number, command: string) => ({ id: i, at: new Date(Date.UTC(2026, 0, 1, 0, 0, i)).toISOString(), hook: "PreToolUse", tool_name: "Bash", payload: JSON.stringify({ tool_use_id: "t" + i, tool_input: { command } }) });
+  const events = [...[1, 2, 3, 4, 5].map((i) => call(i, "pwd")), call(6, "ls"), call(7, "date")];
+  await page.route("**/api/sessions/s-repeat/events", (route) => route.fulfill({ json: events }));
+  await page.goto("/#/session/s-repeat");
+  await expect(page.getByRole("alert")).toContainText("Same command ran 5 times");
+  await expect(page.getByRole("row")).toHaveCount(8);
+  await page.getByRole("button", { name: "Show the 5 calls" }).click();
+  await expect(page.getByRole("row")).toHaveCount(6);
+  await expect(page.getByText("Showing 5 of 7 calls")).toBeVisible();
+  await page.getByRole("button", { name: "Clear" }).click();
+  await expect(page.getByRole("row")).toHaveCount(8);
+  await expect(page.getByText("Showing 5 of 7 calls")).toHaveCount(0);
+});
+
 test("Reviews groups the open PR, and links to its changes", async ({ page }) => {
   await page.goto("/#/reviews");
   const pr = row(page, "Scoreboard");
