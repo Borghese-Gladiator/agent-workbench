@@ -13,6 +13,7 @@ import { createLog } from "./log.ts";
 import { killChildren } from "./prove.ts";
 import { killLeftovers, setLeftoverFile } from "./process.ts";
 import { createScheduler, migrateJobs, scheduleRoutes } from "./schedule.ts";
+import { validateRoutes } from "./validate-routes.ts";
 
 export async function startDaemon(home: string) {
   mkdirSync(home, { recursive: true });
@@ -77,7 +78,8 @@ export async function startDaemon(home: string) {
   const stale = scheduler.recover();
   if (stale) log("warn", "schedule", "recover", { runs: stale, reason: "the daemon restarted while a job ran" });
   const jobRoutes = scheduleRoutes(scheduler);
-  const server = createApp(store, { home, startedAt, log }, async (req, res, url, body) => (await routes(req, res, url, body)) || jobRoutes(req, res, url, body));
+  const validation = validateRoutes(home, () => runner.count(), log);
+  const server = createApp(store, { home, startedAt, log }, async (req, res, url, body) => (await routes(req, res, url, body)) || (await validation(req, res, url, body)) || jobRoutes(req, res, url, body));
   await new Promise<void>((resolve, reject) => server.once("error", reject).listen(Number(process.env.AWB_PORT || 0), "127.0.0.1", resolve));
   const port = (server.address() as AddressInfo).port;
   const sync = setInterval(
