@@ -15,6 +15,14 @@ const getJson = async (url: string) => {
   return r.json();
 };
 
+export const ALLOY_DEFAULT = "http://127.0.0.1:12345";
+export const LOKI_DEFAULT = "http://127.0.0.1:3100";
+
+export function logTargets(env: NodeJS.ProcessEnv = process.env): { alloy: string; loki: string } | null {
+  if (!env.AWB_ALLOY_URL && !env.AWB_LOKI_URL) return null;
+  return { alloy: env.AWB_ALLOY_URL || ALLOY_DEFAULT, loki: env.AWB_LOKI_URL || LOKI_DEFAULT };
+}
+
 export async function logChecks(logDir: string, alloy: string, loki: string, maxLagMs = 120_000, tailed = logDir): Promise<Check[]> {
   try {
     const r = await fetch(`${alloy}/-/ready`, { signal: AbortSignal.timeout(2000) });
@@ -152,8 +160,11 @@ export async function doctor(home: string): Promise<boolean> {
 
   checks.push(...mcpChecks(mcpListing()));
 
+  const logs = logTargets();
   checks.push(
-    ...(await logChecks(join(home, "logs"), process.env.AWB_ALLOY_URL || "http://127.0.0.1:12345", process.env.AWB_LOKI_URL || "http://127.0.0.1:3100", undefined, process.env.AWB_LOGS || join(home, "logs"))),
+    ...(logs
+      ? await logChecks(join(home, "logs"), logs.alloy, logs.loki, undefined, process.env.AWB_LOGS || join(home, "logs"))
+      : [{ name: "logging", ok: true, detail: "local files only; set AWB_LOKI_URL or AWB_ALLOY_URL for the remote log view" }]),
   );
 
   for (const c of checks) {

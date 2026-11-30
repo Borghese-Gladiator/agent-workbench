@@ -27,3 +27,5 @@ export const currentLimit = (home: string, env = process.env.AWB_MAX_STACKS) => 
   const v = readConfig(home).maxStacks;
   return typeof v === "number" ? stackLimit(String(v)) : stackLimit(env);
 };
+
+export const autoResume = (env = process.env.AWB_AUTORESUME) => env !== "0";

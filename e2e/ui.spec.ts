@@ -213,7 +213,12 @@ test("Stacks shows the state and the USD of each task, and the stack cost", asyn
   await expect(row(page, "Broken").locator("td.num")).toHaveText("");
   await expect(row(page, "Footer")).toContainText("failed");
   await expect(row(page, "Broken")).toContainText("blocked");
-  await expect(page.getByText(/^Stack cost/)).toContainText("USD");
+  const many = page.locator("section.panel").filter({ hasText: "Scoreboard" });
+  await expect(many.getByText(/^Stack cost/)).toContainText("USD");
+  await expect(many.getByRole("progressbar")).toHaveCount(1);
+  const single = page.locator("section.panel").filter({ hasText: "Seed waiting task" });
+  await expect(single.getByText(/^Stack cost/)).toHaveCount(0);
+  await expect(single.getByRole("progressbar")).toHaveCount(0);
   await shot(page, "3-stacks");
 });
 

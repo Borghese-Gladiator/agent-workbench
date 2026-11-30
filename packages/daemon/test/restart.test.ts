@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { openStore } from "../src/store.ts";
 import { RESTART_REASON, createStacks, migrateStacks } from "../src/stacks.ts";
 import { createRunner, resumeStopped, STOPPED_BY_YOU, type Session } from "../src/runner.ts";
-import { currentLimit, setStackLimit } from "../src/config.ts";
+import { autoResume, currentLimit, setStackLimit } from "../src/config.ts";
 import { killLeftovers, setLeftoverFile } from "../src/process.ts";
 import { runGate } from "../src/gate.ts";
 
@@ -54,6 +54,13 @@ test("config: awb limit is stored, bounded, and wins over the env default", () =
   assert.equal(currentLimit(home, "3"), 4);
   assert.throws(() => setStackLimit(home, 6), /1 to 5/);
   assert.throws(() => setStackLimit(home, "x"), /1 to 5/);
+});
+
+test("autoResume is on with no setting, and only AWB_AUTORESUME=0 turns it off", () => {
+  assert.equal(autoResume(undefined), true);
+  assert.equal(autoResume("1"), true);
+  assert.equal(autoResume("yes"), true);
+  assert.equal(autoResume("0"), false);
 });
 
 test("resumeStopped: a restart-stopped run starts again from the first waiting task", () => {

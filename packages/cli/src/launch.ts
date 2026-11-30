@@ -7,9 +7,9 @@ import { quote } from "../../daemon/src/run-md.ts";
 import { HOOK_EVENTS } from "./hook-send.ts";
 
 export const DEFAULT_PLAYBOOK = fileURLToPath(new URL("../playbook.md", import.meta.url));
-export const SKILLS_DIR = fileURLToPath(new URL("../plugin/skills/feat", import.meta.url));
+export const SKILLS_DIR = fileURLToPath(new URL("../../../skills/feat", import.meta.url));
 export const HOOK_SCRIPT = fileURLToPath(new URL("./hook-send.ts", import.meta.url));
-export const PLUGIN_DIR = fileURLToPath(new URL("../plugin", import.meta.url));
+export const PLUGIN_DIR = fileURLToPath(new URL("../../..", import.meta.url));
 
 // Claude Code permission rules match POSIX-style paths. On Windows "C:\Users\me" is written "/c/Users/me".
 export const toRulePath = (p: string, platform: string = process.platform) =>

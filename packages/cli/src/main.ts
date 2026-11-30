@@ -9,6 +9,7 @@ import { doctor } from "./doctor.ts";
 import { wtCmd } from "./wt.ts";
 import { loggingCmd } from "./logging.ts";
 import { helpFor, helpIndex } from "./help.ts";
+import { runLine, stackSetLines } from "./lines.ts";
 import { logText, type LogLine } from "../../daemon/src/log.ts";
 
 const args = process.argv.slice(2);
@@ -240,11 +241,7 @@ async function stackSet(json: boolean): Promise<number> {
     const base = input.base ?? (many ? git.branch : defaultBranch(git.worktree));
     const r = await api(d, "/api/stacks", { ...input, repo: git.repo, branch: git.branch, base });
     if (json) console.log(JSON.stringify(r, null, 2));
-    else {
-      console.log(`stack ${r.stack.id} version ${r.stack.version}`);
-      for (const t of r.stack.tasks) console.log(`  task ${t.id}  ${t.status}  ${t.branch}  ${t.title} (${t.claims.length} claims)`);
-      for (const k of ["added", "removed", "changed", "moved"]) if (r.changes[k].length) console.log(`  ${k}: ${r.changes[k].join(", ")}`);
-    }
+    else for (const line of stackSetLines(r)) console.log(line);
     return 0;
   } catch (err) {
     console.error(`awb: ${(err as Error).message}`);
@@ -339,8 +336,7 @@ async function shipCmd(json: boolean, outputFile?: string, changesFile?: string)
 }
 
 function printRun(r: any, json: boolean) {
-  if (json) console.log(JSON.stringify(r, null, 2));
-  else console.log(`run ${r.id} on stack ${r.stackId}: ${r.state}${r.current ? `, task ${r.current}` : ""}${r.reason ? ` (${r.reason})` : ""}`);
+  console.log(json ? JSON.stringify(r, null, 2) : runLine(r));
 }
 
 async function waitRun(d: Awaited<ReturnType<typeof ensureDaemon>>, r: any): Promise<any> {

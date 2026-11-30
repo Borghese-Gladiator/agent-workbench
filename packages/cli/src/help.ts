@@ -57,7 +57,7 @@ Ship the work.
 
 Start a run for a stack or a task.
 With --all-stopped, start again every run that a daemon restart stopped, from its first waiting task.
-The setting AWB_AUTORESUME=1 does this when the daemon starts.
+The daemon does this by itself when it starts. Set AWB_AUTORESUME=0 to turn that off.
 
   --wait        Wait for the run to end.
   --retries N   Set the number of retries.
