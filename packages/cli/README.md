@@ -27,7 +27,7 @@ A task id or a stack id can be a prefix of 6 or more characters in every command
 
 ## Stacks and tasks
 
-One task is the default. `awb stack set` with one task makes one task, and the output names no stack. A stack is the exception: use it only when a feature needs more than one task.
+One task is the default. `awb stack set` with one task makes one task, and the output names no stack. A stack is the exception: use it only when a feature needs more than one task. To run a stack, use the one path `awb stack set` then `awb run --wait`.
 
 | Command | What it does |
 |---|---|
