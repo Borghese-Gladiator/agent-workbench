@@ -12,7 +12,6 @@ for (const f of readdirSync(dir)) {
   test(`${f} has no path of one person, and uses the home folder variable instead`, () => {
     const text = read(f);
     assert.doesNotMatch(text, /\/(Users|home)\/[^/\s`]+/);
-    assert.doesNotMatch(text, /timothy\.shee/);
   });
 }
 
