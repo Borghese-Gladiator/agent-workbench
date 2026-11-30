@@ -318,7 +318,7 @@ async function uploadScreenshots(worktree: string, shots: Record<string, Shot>, 
   const r = await run("git", ["push", "-q", "-f", "origin", `${sha}:${ref}`], worktree);
   if (r.code !== 0) throw new Error(`git push of the screenshots failed: ${r.out.trim()}`);
   const repo = JSON.parse(await gh(worktree, "repo", "view", "--json", "nameWithOwner")).nameWithOwner as string;
-  const url = (name: string) => `https://github.com/${repo}/blob/${sha}/${name}?raw=true`;
+  const url = (name: string) => `https://raw.githubusercontent.com/${repo}/${sha}/${name}`;
   const out: Record<string, Shot> = { ...shots };
   for (const s of wanted) out[s.id] = { ...out[s.id], [s.kind]: url(`${s.id}-${s.kind}.png`) };
   return out;
