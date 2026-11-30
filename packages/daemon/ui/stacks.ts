@@ -1,6 +1,6 @@
 import { html, useEffect, useRef, useState } from "./vendor/htm-preact.js";
 import { Branch, Chip, Empty, Failure, get, Id, Loading, Page, post, repoName, Seg, usd, type Data, type Json } from "./components.ts";
-import { costlyFailures, filterTasks, splitStacks, stackCost, stackProgress, stepStates } from "./select.ts";
+import { costlyFailures, filterTasks, splitStacks, stackCost, stackProgress } from "./select.ts";
 import { STATUS } from "./tasks.ts";
 
 function EditModal({ st, t, onSaved }: { st: Json; t: Json; onSaved: () => void }) {
@@ -62,8 +62,6 @@ function EditModal({ st, t, onSaved }: { st: Json; t: Json; onSaved: () => void 
     </dialog>`;
 }
 
-const STEP: Record<string, string> = { done: "done", running: "doing", failed: "failed", blocked: "Blocked", waiting: "waiting" };
-
 function Progress({ tasks }: { tasks: Json[] }) {
   const { finished, total, current } = stackProgress(tasks);
   return html`<p class="muted"><progress max=${total} value=${finished} aria-label="Stack progress"></progress> ${finished} of ${total} tasks done${current ? html` · now: <a href=${"#/task/" + current.id}>${current.title}</a>` : null}</p>`;
@@ -75,7 +73,6 @@ const readArchived = (): Set<string> => {
 };
 
 function StackPanel({ st, d, costly, onSaved, action, rows }: { st: Json; d: Data; costly: Set<string>; onSaved: () => void; action: unknown; rows: Json[] }) {
-  const steps = stepStates(st.tasks);
   return html`<section class="panel" key=${st.id + ":" + st.version}>
     <div class="panel-head">
       <h3>${repoName(st.repo)} <span class="muted">· base <span class="mono">${st.base}</span> · version ${st.version} · <${Id} v=${st.id} /></span></h3>
@@ -85,13 +82,14 @@ function StackPanel({ st, d, costly, onSaved, action, rows }: { st: Json; d: Dat
     <p class="muted">Stack cost <b class="mono">${usd(stackCost(st.tasks, d.taskUsd))} USD</b></p>
     ${st.tasks.length
       ? html`<table class="list">
+          <colgroup><col class="c-i" /><col class="c-state" /><col /><col class="c-branch" /><col class="c-usd" /><col class="c-pr" /><col class="c-end" /></colgroup>
           <thead><tr><th>#</th><th>State</th><th>Task</th><th>Branch</th><th class="num">USD</th><th>PR</th><th></th></tr></thead>
           <tbody>${rows.map(
             (t: Json) => {
               const i = st.tasks.indexOf(t);
               return html`<tr>
               <td class="muted">${i + 1}</td>
-              <td class="nowrap"><${Chip} s=${STEP[steps[i]]} label=${steps[i]} /></td>
+              <td class="nowrap"><${Chip} s=${t.status} /></td>
               <td><a href=${"#/task/" + t.id}>${t.title}</a>${t.fail_reason ? html`<span class="note FAIL">${t.fail_reason}</span>` : null}</td>
               <td><${Branch} b=${t.branch} /></td>
               <td class="mono num">${usd(d.taskUsd[t.id])}${costly.has(t.id) ? html`<span class="note FAIL">costly failure</span>` : null}</td>
