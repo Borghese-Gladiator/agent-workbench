@@ -40,6 +40,7 @@ A task id or a stack id can be a prefix of 6 or more characters in every command
 | `awb cleanup` | Stops the app servers that a proof left running. |
 | `awb stop <stack \| task>` | Stops the run and the proof of the current task. The task becomes `failed` with the reason `stopped by awb stop`, and the later tasks stay `waiting`. Exits 1 if nothing runs for the id. |
 | `awb task rm <id...>` | Removes waiting or failed tasks in one transaction. If one id is doing, is shipped or does not exist, nothing is removed. |
+| `awb validate <recipe>` | Starts the stack of a recipe and leaves it up. `awb validate setup <check>` runs the setup of one check. `awb validate stop` undoes the workarounds, stops the services, and exits 1 if a check has no screenshot. `awb validate list` shows the running validations. |
 | `awb prove [--rewrite C1,C2]` | Starts the app, writes the missing proof tests with a fresh test-writer session, runs them, and runs the gate. Prints the claim table. Exits 1 if the gate fails. `--rewrite` deletes the tests of those claims first. |
 | `awb ship [--output <file>]` | Runs the gate again. If it passes, scans for secrets, pushes the branch, opens a draft PR, uploads each video, and sets the task to `done`. Refuses when the gate fails. The PR body has Context and Description (from the task), a Features block, a Test Plan, and the test code. `--output` adds a Test Code Output block with the text of a file, for a run in another place. |
 
@@ -127,6 +128,7 @@ The **Schedule** tab of the UI shows the same data, a **Run now** button for eac
 ## Files in a repo
 
 - **Playbook:** a repo can replace the default playbook with `.awb/playbook.md`.
+- **Stack recipe:** it tells `awb validate` how to run a full local check across many repos. It is `$AWB_HOME/stacks/<name>.md`. It has the sections `## repos`, `## preflight`, `## workarounds`, `## services`, `## seed`, `## verify` and `## checks`. The daemon runs the preflight commands first. A failed preflight is an environment problem. A workaround with `when: before` is applied before the services start, and the others after the seed step. The `## verify` commands show that the seed data landed. The daemon refuses a second validation of the same recipe, because the ports are fixed. Each workaround has an `apply` block and an `undo` block, and `awb validate stop` runs every `undo`. The evidence is one screenshot for each check, in `<folder>/screenshots/`. A video is not required. See `docs/stacks/klaviyo.example.md`.
 - **Run file:** it tells `awb` how to set up the worktree, start the app, seed data and run the tests. It is `$AWB_HOME/repos/<repo name>.run.md`, so no awb file goes into the repo. All worktrees of a repo use the same file. If a worktree has `.awb/run.md`, that file wins. Use it only for a branch that changes how the app starts.
 - **Repo rules:** a repo that cannot hold awb files can have its own rules in `$AWB_HOME/repos/<repo name>.md`. `awb` adds the file to the end of the playbook, in the repo and in its worktrees. Task sessions get the rules too.
 

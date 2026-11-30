@@ -37,7 +37,7 @@ if (cmd === "--help" || cmd === "-h" || cmd === "help" || (wantsHelp && helpFor(
 
 console.error(`awb: AWB_HOME=${home}`);
 
-const COMMANDS = ["ui", "doctor", "daemon", "stack", "prove", "ship", "run", "retry", "stop", "show", "tasks", "cost", "logs", "task", "sessions", "wt", "schedule", "logging", "limit", "stacks", "cleanup"];
+const COMMANDS = ["ui", "doctor", "daemon", "stack", "prove", "validate", "ship", "run", "retry", "stop", "show", "tasks", "cost", "logs", "task", "sessions", "wt", "schedule", "logging", "limit", "stacks", "cleanup"];
 let lastError = "";
 const printError = console.error;
 console.error = (...args: unknown[]) => {
@@ -96,6 +96,9 @@ switch (cmd) {
   }
   case "prove":
     process.exitCode = await proveCmd(rest.includes("--json"), flag("--rewrite")?.split(",").filter(Boolean) ?? [], rest.includes("--all"));
+    break;
+  case "validate":
+    process.exitCode = await validateCmd(rest);
     break;
   case "ship":
     process.exitCode = await shipCmd(rest.includes("--json"), rest.includes("--output") ? rest[rest.indexOf("--output") + 1] : undefined);
@@ -275,6 +278,52 @@ async function proveCmd(json: boolean, rewrite: string[], all: boolean): Promise
     }
     return r.pass ? 0 : 1;
   });
+}
+
+async function validateCmd(args: string[]): Promise<number> {
+  const json = args.includes("--json");
+  const [sub, arg] = args.filter((a) => !a.startsWith("-"));
+  const id = flag("--id");
+  const d = await ensureDaemon(home);
+  try {
+    if (sub === "stop") {
+      const r = await api(d, "/api/validate/stop", { id });
+      if (json) console.log(JSON.stringify(r, null, 2));
+      else {
+        for (const c of r.evidence.checks) console.log(`${c.screenshot ? "ok     " : "MISSING"} ${c.name}${c.screenshot ? `  ${c.screenshot}` : ""}`);
+        for (const reason of r.gate.reasons) console.log(`  ${reason}`);
+        console.log(`validate: ${r.gate.pass ? "PASS" : "FAIL"}\nevidence: ${r.evidence.folder}`);
+      }
+      return r.gate.pass ? 0 : 1;
+    }
+    if (sub === "setup" && arg) {
+      await api(d, "/api/validate/setup", { id, check: arg });
+      console.log(`setup done: ${arg}`);
+      return 0;
+    }
+    if (sub === "list") {
+      const list = await api(d, "/api/validate");
+      if (json) console.log(JSON.stringify(list, null, 2));
+      else for (const l of list) console.log(`${l.id}  ${l.recipe}  ${l.folder}`);
+      return 0;
+    }
+    if (sub && sub !== "start") {
+      const r = await api(d, "/api/validate", { recipe: sub });
+      if (json) console.log(JSON.stringify(r, null, 2));
+      else {
+        console.log(`validation ${r.id} is up. Evidence folder: ${r.folder}`);
+        console.log(`Save one screenshot for each check to ${r.folder}/screenshots/<check name in lowercase with dashes>.png`);
+        for (const c of r.checks) console.log(`  check: ${c.name}`);
+        for (const [k, v] of Object.entries(r.evidence.state)) console.log(`  ${k}=${v}`);
+      }
+      return 0;
+    }
+  } catch (err) {
+    console.error(`awb: ${(err as Error).message}`);
+    return 1;
+  }
+  console.error("usage: awb validate <recipe> | awb validate setup <check> | awb validate stop | awb validate list");
+  return 2;
 }
 
 function writerLine(w: { end: string; usd: number | null; timeoutMin?: number }): string {

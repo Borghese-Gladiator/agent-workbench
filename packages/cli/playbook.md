@@ -74,6 +74,17 @@ If the session starts in a folder that is not a git repo (for example `~/Klaviyo
 5. Use `git -C <worktree>` for each git command.
 6. A session can work on a few repos at the same time. Each repo has its own task, branch and PR.
 
+## Validate on a local stack
+
+Use this when the user asks for a full local run, an end-to-end check, or a check across more than one repo. Use the `validate` skill. Do not start a service yourself. The daemon starts and stops them.
+
+1. Find the recipe: `$AWB_HOME/stacks/<name>.md`. If none exists, ask the user which repos and branches to use. Do not write a recipe from a guess.
+2. Run `awb validate <name>`. Run one validation at a time, and use one browser at a time.
+3. For each check, assert with the accessibility snapshot, then save one screenshot. Prefer a screenshot to a video.
+4. Run `awb validate stop`, also when a step fails. It undoes the local workarounds.
+5. A preflight failure is an environment problem. Do not report it as a feature failure.
+6. Never commit a workaround. Never use a personal account or a production system.
+
 ## Questions about tasks
 
 The daemon keeps every task, attempt and gate result. Answer from it, not from memory. Run the command, then answer in a few lines.

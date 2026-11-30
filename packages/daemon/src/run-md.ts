@@ -6,7 +6,7 @@ export type Seed = { cmd: string; key: string[]; about: string };
 
 const BLOCK = /```(?:sh|bash|shell)?\n([\s\S]*?)```/;
 
-const sectionOf = (text: string, name: string) =>
+export const sectionOf = (text: string, name: string) =>
   text.match(new RegExp(`^##\\s+${name}\\s*$([\\s\\S]*?)(?=^##\\s|(?![\\s\\S]))`, "im"))?.[1];
 
 function sectionCommand(text: string, name: string): string | null {

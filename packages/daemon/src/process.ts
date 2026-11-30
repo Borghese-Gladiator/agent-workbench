@@ -1,5 +1,5 @@
 import { spawn, execFileSync, type ChildProcess } from "node:child_process";
-import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { closeSync, existsSync, openSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type AddressInfo } from "node:net";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -64,6 +64,40 @@ export async function startApp(runMd: RunMd, cwd: string, log: (l: string) => vo
     throw err;
   }
   return { url, stop };
+}
+
+export function startService(cmd: string, cwd: string, logFile: string, env: NodeJS.ProcessEnv = process.env) {
+  const fd = openSync(logFile, "a");
+  const child = spawn("sh", ["-c", cmd], { cwd, env, stdio: ["ignore", fd, fd], detached: true, ...hide });
+  closeSync(fd);
+  if (child.pid) {
+    groups.add(child.pid);
+    remember(child.pid);
+  }
+  return () => {
+    if (!child.pid) return;
+    groups.delete(child.pid);
+    forget(child.pid);
+    try {
+      killTree(child.pid);
+    } catch {}
+  };
+}
+
+export async function waitService(ready: string, cwd: string, ms: number, signal?: AbortSignal) {
+  const deadline = Date.now() + ms;
+  const isUrl = /^https?:\/\//.test(ready);
+  while (Date.now() < deadline) {
+    if (signal?.aborted) throw new Error("stopped");
+    if (isUrl) {
+      try {
+        const r = await fetch(ready, { signal: AbortSignal.timeout(2000), redirect: "manual" });
+        if (r.status < 500) return;
+      } catch {}
+    } else if ((await run("sh", ["-c", ready], cwd, undefined, 10_000, signal)).code === 0) return;
+    await new Promise((r) => setTimeout(r, 1000));
+  }
+  throw new Error(`not ready in ${ms / 1000} s: ${ready}`);
 }
 
 const groups = new Set<number>();

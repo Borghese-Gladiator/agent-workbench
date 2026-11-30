@@ -43,6 +43,16 @@ Run the proof checks. A test claim keeps its last pass when the files that it li
   --json          Print the result as JSON.
 
 To guide the test writer, write notes in .awb/prove.md in the worktree.`,
+  validate: `usage: awb validate <recipe> | setup <check> | stop | list  [--id <id>] [--json]
+
+Run a local validation. The recipe is $AWB_HOME/stacks/<recipe>.md. It names the repos, the services, the seed step, the workarounds and the checks.
+
+  <recipe>        Start the services, run the seed step, apply the workarounds. The stack stays up.
+  setup <check>   Run the setup command of one check.
+  stop            Undo the workarounds, stop the services, and check the evidence.
+  list            Show the running validations.
+
+The evidence is one screenshot for each check, in <folder>/screenshots/. A video is not required.`,
   ship: `usage: awb ship [--output <file>] [--json]
 
 Ship the work.
