@@ -57,8 +57,9 @@ export function runGate(input: GateInput): GateResult {
   if (input.testHashAtStart !== input.testHashNow) global.push("a test file changed after the run started");
 
   const row = (c: Claim, specs: ReportSpec[], id = c.id, baseSpecs: ReportSpec[] = [], kept?: string): GateRow => {
+    const shot = c.screenshot ? input.screenshotOf?.(c.id) : null;
     if (kept) {
-      const reasons = [...global];
+      const reasons = [...global, ...(c.screenshot && !shot ? ["no dark screenshot at 1440px"] : [])];
       return { id, tests: 0, status: reasons.length ? "FAIL" : "PASS", reasons, videos: [], traces: [], kept };
     }
     const mine = specs.filter((s) => new RegExp(`^${c.id}\\b`).test(s.title));
@@ -67,7 +68,6 @@ export function runGate(input: GateInput): GateResult {
     const reasons: string[] = [];
     if (mine.length === 0 && c.proof !== "test" && input.startError) reasons.push(`Playwright did not start: ${input.startError}`);
     else if (mine.length === 0) reasons.push(input.writerEnd ? `no test (test writer: ${input.writerEnd})` : "no test");
-    const shot = c.screenshot ? input.screenshotOf?.(c.id) : null;
     if (c.screenshot && !shot) reasons.push("no dark screenshot at 1440px");
     const skipped = tests.some(
       (t) => t.status === "skipped" || t.annotations?.some((a) => a.type === "skip" || a.type === "fixme"),

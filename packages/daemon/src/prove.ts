@@ -107,7 +107,9 @@ async function runBaseTests(task: Task, folder: string, worktree: string, testCm
   git(worktree, "switch", "-q", "--detach", sha);
   try {
     await runRepoTests(folder, worktree, testCmd, log, folder, "base-junit", signal, [], files);
-    const report = junitReport(readFileSync(join(folder, "proof", "base-junit.xml"), "utf8"));
+    const xml = join(folder, "proof", "base-junit.xml");
+    if (!existsSync(xml)) return log("base run skipped: the test command wrote no report");
+    const report = junitReport(readFileSync(xml, "utf8"));
     for (const c of missing) cache[c.id] = { hash: claimHash(tests, c.id), sha, specs: claimSpecs(report, c.id) };
     saveBaseCache(folder, cache);
   } finally {

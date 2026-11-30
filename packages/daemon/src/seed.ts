@@ -5,6 +5,8 @@ import { dirname, join } from "node:path";
 import { quote, type Seed } from "./run-md.ts";
 import { run } from "./process.ts";
 
+// ponytail: one lock file for each cache key, and a stale lock is removed after 10 min.
+// A seed command that runs longer than 10 min lets a second run start. Raise STALE_MS if a seed needs that time.
 const STALE_MS = 10 * 60_000;
 
 async function withLock<T>(lock: string, fn: () => Promise<T>): Promise<T> {
