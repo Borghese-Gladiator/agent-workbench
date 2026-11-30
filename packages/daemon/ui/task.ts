@@ -93,7 +93,7 @@ function ClaimRow({ c, r, t, reload }: { c: Json; r?: Json; t: Json; reload: () 
   const [busy, setBusy] = useState(false);
   const [out, setOut] = useState<string | null>(null);
   const error = typeof r?.error === "string" ? r.error : r?.error?.message;
-  const reasonText = [...(r?.reasons ?? []), ...(error ? [error] : [])].join(", ");
+  const reasonText = [...(r?.reasons ?? []), ...(error ? [error] : [])].join(", ").replace(/\u001b\[[0-9;]*m/g, "");
   const videos: string[] = r?.videos ?? [];
   const traces: string[] = r?.traces ?? [];
   const rewrite = async () => {
