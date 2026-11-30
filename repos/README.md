@@ -16,7 +16,8 @@ The files use `${AWB_HOME:-$HOME/.awb}` in place of a home path, so a teammate c
 | File | Use |
 |---|---|
 | `app.run.md`, `app.md` | `app` (Python/Django) |
-| `fender.run.md`, `fender.md` | `fender` (React, jest and Storybook) |
+| `fender.run.md`, `fender.md` | `fender` (React, jest) |
+| `fender.browser.run.md` | a `fender` task with a browser claim. Copy it over `fender.run.md` for that task. |
 | `k-repo.run.md`, `k-repo.md` | `k-repo` (Pants) |
 | `fender-jest-proof.sh` | the jest proof run for one or more Fender packages |
 | `k-repo-pants-proof.sh` | the Pants proof run for k-repo |

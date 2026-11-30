@@ -37,11 +37,17 @@ test("the app proof run keeps the venv and checks it before pytest, so a test ca
   assert.ok(cmd.indexOf("check-worktree-env") < cmd.indexOf("bin/pytest"));
 });
 
-test("the fender browser run file has a start block and a ready path, and still has the jest test block", () => {
-  const text = read("fender.run.md");
+test("the fender browser run file adds a start block and a ready path, and keeps the jest test block", () => {
+  const text = read("fender.browser.run.md");
   const runMd = parseRunMd(text);
   assert.match(runMd.start ?? "", /storybook/);
   assert.equal(runMd.ready, "/iframe.html");
+  assert.match(parseTest(text), /fender-jest-proof\.sh/);
+});
+
+test("a task with only test claims keeps the fender run file, so the browser start block cannot break it", () => {
+  const text = read("fender.run.md");
+  assert.throws(() => parseRunMd(text), /no '## start' section/);
   assert.match(parseTest(text), /fender-jest-proof\.sh/);
 });
 
