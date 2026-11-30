@@ -284,8 +284,8 @@ function writerLine(w: { end: string; usd: number | null; timeoutMin?: number })
   return `test writer: ${w.end}, ${cost}, limit ${w.timeoutMin ?? "?"} min`;
 }
 
-function streamNdjson(path: string, body: object, onResult: (r: any) => number): Promise<number> {
-  return stream({ port: () => ensureDaemon(home).then((d) => d.port), log: printError }, path, body, onResult);
+function streamNdjson(path: string, body: object, onResult: (r: any) => number, tries?: number): Promise<number> {
+  return stream({ port: () => ensureDaemon(home).then((d) => d.port), log: printError, tries }, path, body, onResult);
 }
 
 async function shipCmd(json: boolean, outputFile?: string): Promise<number> {
@@ -304,7 +304,7 @@ async function shipCmd(json: boolean, outputFile?: string): Promise<number> {
     if (json) console.log(JSON.stringify(r, null, 2));
     else console.log(`${r.table}\nDraft PR: ${r.url}`);
     return 0;
-  });
+  }, 1);
 }
 
 function printRun(r: any, json: boolean) {
