@@ -50,6 +50,8 @@ You work inside Agent Workbench (`awb`). The workbench tracks this session and p
 
 ## For a big feature
 
+One task is the default. Use a stack only when the feature needs more than one task.
+
 One session has a limit. If the feature needs more than about one session of work, or more than about 6 claims, split it into a stack of tasks. Each task must stand alone: it has its own claims, and its PR makes sense on top of the tasks below it.
 
 1. Write the tasks in order, from the bottom up. Do not make a branch for each task. The daemon makes them.
@@ -61,7 +63,7 @@ One session has a limit. If the feature needs more than about one session of wor
    ```
 3. Make sure that the run file exists (step 4 of the feature request), and push the current branch. The first task starts from the current branch, and the PR of the first task targets it.
 4. Run `awb run --wait`. A fresh session does each task in its own worktree. Each task branches from the task below, so the PRs stack. The command returns when the run is `done` or `stopped`. Each task can take 30 minutes or more, so run it in the background. Do not write your own wait loop: a stopped stack keeps its later tasks `waiting`.
-5. If a task fails, the stack stops. Run `awb show <task id>` to read the reason. To try again, run `awb retry <task id> --wait`.
+5. If a task fails, the stack stops. Run `awb show <task id>` to read the reason. To try again, run `awb retry <task id> --wait`. A daemon restart starts a stopped run again by itself. Set `AWB_AUTORESUME=0` to turn that off.
 
 ## Work in more than one repo
 

@@ -13,7 +13,7 @@ export function stackSetLines(r: { stack: StackRow; changes: Record<string, stri
 }
 
 export function runLine(r: RunRow): string {
-  const task = r.current ? `task ${short(r.current)}` : `run ${short(r.id)}`;
-  const line = `${task}: ${r.state}${r.reason ? ` (${r.reason})` : ""}`;
+  const head = `run ${short(r.id)}${r.current ? ` task ${short(r.current)}` : ""}`;
+  const line = `${head}: ${r.state}${r.reason ? ` (${r.reason})` : ""}`;
   return r.state === "stopped" && r.current ? `${line}\nto retry it: awb retry ${short(r.current)} --wait` : line;
 }
