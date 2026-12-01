@@ -152,3 +152,59 @@ One unit test fails in some runs of `npm test`. It passes when the same code run
 2. Run `npm test` while `npm run e2e` runs. If the failure appears often, the cause is shared ports or shared state.
 3. When the test is known, fix its cause. Do not add a retry.
 4. Until then, if the pre-commit hook fails on a test that your change did not touch, run the commit again.
+
+## A background test-writer agent stalls for 10 minutes and writes no test
+
+### What we know
+
+- The browser writer is a parent `claude -p` session. It starts the `playwright-test-generator` agent with the `Agent` tool.
+- In 5 of 8 observed runs, the parent set no `run_in_background` value. `claude` ran the agent in the background, and the parent ended its turn at once.
+- In those runs, the agent waited on one `mcp__playwright-test__browser_*` call for 8 to 9 minutes. The stall started 1 to 2 minutes into the agent. The tool was `browser_type` once and `browser_click` three times.
+- At about 10:00 the call returned "The user doesn't want to proceed with this tool use". The agent wrote no file. `awb` read the last text of the parent and logged "success".
+- In the 3 runs with `run_in_background: False`, the agent ended in 1.5 to 4.7 minutes and wrote files.
+- `run()` in `packages/daemon/src/process.ts` kills a child only at `timeoutMs` (30 minutes). It has no 10 minute limit.
+- The browser writer does not use `--setting-sources ""`, so the global hooks and permissions of the user load in it. A hook for compound `Bash` commands fired inside the writer in a test run.
+
+### Scratch tests
+
+- A1 and A2 ran the writer for one claim, with no foreground rule, the global hooks loaded, and a 240 second limit.
+- A1 was not valid. The scratch folder had no `node_modules` link, so the agent searched for `@playwright/test`.
+- A2 was valid. The `Agent` call had no `run_in_background` value. The agent made a browser call every 1 to 2 seconds, wrote `c3.spec.ts`, and did not stall.
+- So background mode alone does not cause the stall. The 240 second limit is too short to see a stall of 8 to 9 minutes. Each run cost about 2 USD.
+
+### What we do not know
+
+- The cause of the stall. The guesses: a permission wait that nobody answers, the global hooks of the user, or a 10 minute limit on background agents in `-p` mode.
+
+### Mitigation in `prove-writer-fixes`
+
+- The prompt asks for the agent in the foreground and tells the parent to wait for the file of each claim.
+- `eachClaim` runs the writer once for each claim. It retries once when a claim has no test file.
+
+### Next steps
+
+1. Rerun the pilot from the worktree code and check that no claim ends with "no test file".
+2. If a stall occurs again, save the writer log and the subagent log of that run.
+3. To test the guesses, run one claim 3 times with the global hooks and 3 times with `--setting-sources ""`. Allow 12 minutes for each run.
+4. The writer has `Read`, `Glob` and `Grep` with no path limit. It read app source files in test run A2. Decide if this needs a limit.
+
+## Open requests from the `awb prove` session
+
+Already on `main`: the trace-only gate rule, one writer run for each claim (`eachClaim`), and the client keep-alive (the daemon sends an empty line every 30 seconds, and the client skips empty lines). The `readHint` side channel is removed.
+
+### Ideas that wait for a pilot rerun
+
+These ideas have no proof yet. Do not merge them before a real run shows that they help.
+
+- [ ] **Run the generator in the foreground.** A prompt rule that says "call the generator in the foreground and wait for it". Test run A2 stalled in no way with background mode, so the rule may not help.
+- [ ] **Retry a claim that has no test file.** `eachClaim` takes a check for the test file. It runs the writer once more and then ends with "no test file". A stalled run costs about 10 minutes and 2 USD, so each retry is expensive.
+- [ ] **Browser claims need only a trace.** The rule is on `main`. It conflicts with "Video and trace stay on" in "Proof cost". Decide which text wins, and edit the other. The old gate test cases for "no video" still exist on `main`.
+- [ ] **Client keep-alive test.** No run longer than 5 minutes has tested it. When it works, mark the "body timeout" and "writer times out" items in "Proof run".
+
+### Not done
+
+- [ ] **Rerun the pilot from the worktree code.** Use `lm-expense-chatbot-pwa` with its own `AWB_HOME`. The run costs about 5 USD. Check that no claim ends with "no test file", and find why the earlier run ended without `awb ship`. The earlier pilot (attempt e39d1a3c) passed C1 to C4 on the old code.
+- [ ] **Read the generated tests.** Open `c1.spec.ts`, `c2.spec.ts` and `c3.spec.ts` of the pilot task and check that they test the claims.
+- [ ] **Add `## seed` to the `run.md` of the expense app.** The History claims need one History entry in the seed data.
+- [ ] **Run the other 10 brainstormed tasks** for `lm-expense-chatbot-pwa`. Each task has its own worktree. Run at most 5 at one time (`AWB_MAX_STACKS`). Do this after the pilot passes.
+- [ ] **Two tasks in the same file collide in one database.** The prompt asks for unique titles. No state isolation exists. Decide if the prompt is enough.
