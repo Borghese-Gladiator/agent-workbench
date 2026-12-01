@@ -173,7 +173,7 @@ export function taskRoutes(
       const b = await body();
       const t = stacks.taskForBranch(b.repo ?? "", b.branch ?? "");
       if (!t) return send(404, { error: "no task on this branch; run awb stack set first" }), true;
-      if (!["waiting", "doing", "failed"].includes(t.status)) return send(409, { error: `task ${t.id} is ${t.status}: ${t.pr_url}` }), true;
+      if (!["waiting", "doing", "failed", "done"].includes(t.status)) return send(409, { error: `task ${t.id} is ${t.status}: ${t.pr_url}` }), true;
       if (running.has(t.id)) return send(409, { error: `a proof run or ship for task ${t.id} is already running` }), true;
 
       const { line, end } = begin(t.id, "ship", res);
