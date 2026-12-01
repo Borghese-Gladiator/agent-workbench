@@ -212,7 +212,7 @@ test("Stacks shows the state and the USD of each task, and the stack cost", asyn
   await expect(row(page, "Footer").locator("td.num")).toHaveText("2.10");
   await expect(row(page, "Broken").locator("td.num")).toHaveText("");
   await expect(row(page, "Footer")).toContainText("failed");
-  await expect(row(page, "Broken")).toContainText("blocked");
+  await expect(row(page, "Broken")).toContainText("waiting");
   const many = page.locator("section.panel").filter({ hasText: "Scoreboard" });
   await expect(many.getByText(/^Stack cost/)).toContainText("USD");
   await expect(many.getByRole("progressbar")).toHaveCount(1);
@@ -220,6 +220,27 @@ test("Stacks shows the state and the USD of each task, and the stack cost", asyn
   await expect(single.getByText(/^Stack cost/)).toHaveCount(0);
   await expect(single.getByRole("progressbar")).toHaveCount(0);
   await shot(page, "3-stacks");
+});
+
+test("the Stacks state shows the real task status, and one column layout fits every stack", async ({ page }) => {
+  const base = { version: 1, base: "main", folder: "/x", worktree: null, claims: [{ id: "C1", text: "It works." }], created_at: new Date(0).toISOString(), failed_claims: [] };
+  const stacks = [
+    { ...base, id: "s1", repo: "/r/demo", tasks: [{ ...base, id: "task-1", stack_id: "s1", position: 0, title: "Seed merged task", status: "merged", branch: "awb/merged", last_gate_at: new Date(0).toISOString() }] },
+    { ...base, id: "s2", repo: "/r/demo", tasks: [{ ...base, id: "task-2", stack_id: "s2", position: 0, title: "Seed closed task", status: "closed", branch: "awb/closed", last_gate_at: new Date(0).toISOString() }] },
+  ];
+  const json = (body: unknown) => (route: import("@playwright/test").Route) => (route.request().method() === "GET" ? route.fulfill({ json: body }) : route.continue());
+  await page.route("**/api/stacks", json(stacks));
+  await page.route("**/api/tasks", json(stacks.flatMap((s) => s.tasks)));
+  await page.route(/\/api\/cost/, json({ total_usd: 0, session_usd: 0, writer_usd: 0, by_day: {}, by_repo: {}, unpriced_sessions: 0, by_task: [] }));
+
+  await page.goto("/#/stacks");
+  await expect(row(page, "Seed closed task")).toContainText("closed");
+  await page.getByRole("group", { name: "Status" }).getByRole("button", { name: "Closed" }).click();
+  await expect(row(page, "Seed closed task")).toBeVisible();
+  await expect(row(page, "Seed merged task")).toHaveCount(0);
+
+  const positions = await page.locator("main table.list").evaluateAll((tables) => tables.map((t) => t.querySelector("th:nth-child(3)")!.getBoundingClientRect().left));
+  expect(new Set(positions.map(Math.round)).size).toBe(1);
 });
 
 test("Runs shows the stopped run, and the quiet and lost sessions", async ({ page }) => {
@@ -287,7 +308,7 @@ test("the failed task shows one failure message, the tabs, and the actions", asy
   await expect(h1(page)).toContainText("Footer");
   await expect(page.getByRole("alert")).toContainText(/the gate failed at \w+: C2 not passed/);
   await expect(page.getByText(/the gate failed at \w+: C2 not passed/)).toHaveCount(1);
-  await expect(page.getByRole("button", { name: "Retry" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Retry task" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Drop" })).toBeVisible();
   await expect(page.getByRole("group", { name: "Summary" })).toContainText("Claims passed");
   await expect(page.getByRole("link", { name: "Tasks", exact: true }).first()).toBeVisible();
@@ -316,12 +337,36 @@ for (const sameOnBase of [true, false]) {
     if (sameOnBase) await expect(alert).toContainText("the environment is the likely cause");
     else await expect(alert).not.toContainText("environment");
     await expect(alert).toContainText(sameOnBase ? "Fix the environment, then retry the task." : "Retry the task, or rewrite the proof tests in Verification.");
-    await expect(page.getByRole("button", { name: "Retry" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Retry task" })).toBeVisible();
     await expect(page.locator("details.claim").filter({ hasText: "C2" })).toContainText(error);
     await page.getByRole("tab", { name: "Verification" }).click();
     await expect(page.getByRole("cell").filter({ hasText: error })).toBeVisible();
   });
 }
+
+test("a failed claim row has a Rewrite this test button that rewrites only that claim, and a passed row has none", async ({ page }) => {
+  const bodies: any[] = [];
+  await page.route("**/api/prove", async (route) => {
+    bodies.push(route.request().postDataJSON());
+    await route.fulfill({ status: 200, contentType: "application/x-ndjson", body: JSON.stringify({ log: "rewritten C2" }) + "\n" });
+  });
+  await page.goto(`/#/task/${T2}`);
+  const failed = page.locator("details.claim#claim-C2");
+  const passed = page.locator("details.claim#claim-C1");
+  await expect(failed.getByRole("button", { name: "Rewrite this test" })).toBeVisible();
+  await expect(passed.getByRole("button", { name: "Rewrite this test" })).toHaveCount(0);
+  await expect(failed).toContainText("not passed");
+  await failed.getByRole("button", { name: "Rewrite this test" }).click();
+  await expect(failed.getByLabel("Rewrite output")).toContainText("rewritten C2");
+  expect(bodies).toHaveLength(1);
+  expect(bodies[0].rewrite).toEqual(["C2"]);
+});
+
+test("the failed-claim callout links to the first failed claim row", async ({ page }) => {
+  await page.goto(`/#/task/${T2}`);
+  await page.getByRole("alert").getByRole("link", { name: "C2" }).click();
+  await expect(page.locator("details.claim#claim-C2")).toBeVisible();
+});
 
 test("the task logs tab shows events, the raw log, the setup log and the writer log", async ({ page }) => {
   await page.goto(`/#/task/${T2}/logs`);
@@ -364,7 +409,7 @@ test("Rewrite test, in Verification, removes the test of a claim and runs the re
 test("Retry runs only the failed task, and the run view follows it", async ({ page }) => {
   writeFileSync(join(WORK, "fix-footer"), "");
   await page.goto(`/#/task/${T2}`);
-  await page.getByRole("button", { name: "Retry" }).click();
+  await page.getByRole("button", { name: "Retry task" }).click();
   await expect(page.getByText("Retried. The run starts again.")).toBeVisible();
   await nav(page, "Runs").click();
   const newest = page.getByRole("table").first().getByRole("row").nth(1);
@@ -411,7 +456,7 @@ test("Drop removes the failed task from its stack", async ({ page }) => {
 test("a task that is not failed has no action buttons", async ({ page }) => {
   await page.goto(`/#/task/${T1}`);
   await expect(h1(page)).toContainText("Scoreboard");
-  await expect(page.getByRole("button", { name: "Retry" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Retry task" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Drop" })).toHaveCount(0);
   await expect(page.getByRole("link", { name: /Open draft PR #1/ })).toBeVisible();
 });
@@ -452,14 +497,9 @@ test("Logs filters, searches, expands an entry, and the task page links to its l
   await shot(page, "14-logs-task");
 });
 
-test("Schedule opens from the sidebar with the shared page layout", async ({ page }) => {
+test("the sidebar lists every page except the removed Schedule page", async ({ page }) => {
   await page.goto("/");
-  await nav(page, "Schedule").click();
-  await expect(h1(page)).toHaveText("Schedule");
-  await expect(nav(page, "Schedule")).toHaveAttribute("aria-current", "page");
-  await expect(page.getByText(/starts each job once a day/)).toBeVisible();
-  await expect(page.getByRole("heading", { name: "History" })).toBeVisible();
-  await shot(page, "15a-schedule");
+  await expect(nav(page, "Schedule")).toHaveCount(0);
 });
 
 test("Usage shows the cost for a range and by repository and task", async ({ page }) => {
