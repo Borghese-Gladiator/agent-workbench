@@ -1,11 +1,11 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, readdirSync } from "node:fs";
-import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { findDaemon } from "./home.ts";
 import { hookCommand } from "./launch.ts";
 import { createRequire } from "node:module";
 import { readLog } from "../../daemon/src/log.ts";
+import { homeDir, isWindows } from "../../daemon/src/paths.ts";
 
 export type Check = { name: string; ok: boolean; detail: string; fix?: string };
 
@@ -47,8 +47,8 @@ export async function logChecks(logDir: string, alloy: string, loki: string, max
 }
 
 function chromiumInstalled(): boolean {
-  const dir = process.env.PLAYWRIGHT_BROWSERS_PATH || join(homedir(), "Library", "Caches", "ms-playwright");
-  const linux = process.platform === "win32" ? join(process.env.LOCALAPPDATA || join(homedir(), "AppData", "Local"), "ms-playwright") : join(homedir(), ".cache", "ms-playwright");
+  const dir = process.env.PLAYWRIGHT_BROWSERS_PATH || join(homeDir(), "Library", "Caches", "ms-playwright");
+  const linux = isWindows() ? join(process.env.LOCALAPPDATA || join(homeDir(), "AppData", "Local"), "ms-playwright") : join(homeDir(), ".cache", "ms-playwright");
   return [dir, linux].some((d) => existsSync(d) && readdirSync(d).some((n) => n.startsWith("chromium")));
 }
 
@@ -74,7 +74,7 @@ export function mcpChecks(listing: string | null, servers = MCP_SERVERS): Check[
 
 function mcpListing(): string | null {
   try {
-    return execFileSync("claude", ["mcp", "list"], { encoding: "utf8", timeout: 60_000, shell: process.platform === "win32", windowsHide: true });
+    return execFileSync("claude", ["mcp", "list"], { encoding: "utf8", timeout: 60_000, shell: isWindows(), windowsHide: true });
   } catch {
     return null;
   }
@@ -122,7 +122,7 @@ export async function doctor(home: string): Promise<boolean> {
   const checks: Check[] = [];
 
   try {
-    const v = execFileSync("claude", ["--version"], { encoding: "utf8", shell: process.platform === "win32", windowsHide: true }).trim();
+    const v = execFileSync("claude", ["--version"], { encoding: "utf8", shell: isWindows(), windowsHide: true }).trim();
     checks.push({ name: "claude", ok: true, detail: v });
   } catch {
     checks.push({ name: "claude", ok: false, detail: "not found on PATH", fix: "npm i -g @anthropic-ai/claude-code" });

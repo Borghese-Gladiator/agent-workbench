@@ -3,6 +3,7 @@ import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync 
 import { devNull, tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { isWindows } from "../packages/daemon/src/paths.ts";
 
 const MAIN = fileURLToPath(new URL("../packages/cli/src/main.ts", import.meta.url));
 
@@ -68,7 +69,7 @@ export const awb = (args: string[], opts: { cwd?: string; env?: NodeJS.ProcessEn
 export function stubCommand(dir: string, name: string, source: string): string {
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, `${name}.mjs`), source);
-  if (process.platform === "win32") {
+  if (isWindows()) {
     const cmd = join(dir, `${name}.cmd`);
     writeFileSync(cmd, `@"${process.execPath}" "%~dp0${name}.mjs" %*\r\n`);
     return cmd;

@@ -3,7 +3,7 @@ import { copyFileSync, createWriteStream, existsSync, mkdirSync, readFileSync, r
 import { basename, join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { fileURLToPath } from "node:url";
-import { hide, killTree } from "./platform.ts";
+import { hide, killTree } from "./paths.ts";
 import { run } from "./prove.ts";
 import { envFilePath, findRunFile, parseSetup } from "./run-md.ts";
 import { FINISHED, RESTART_REASON, StackError } from "./stacks.ts";

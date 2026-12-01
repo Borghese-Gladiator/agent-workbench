@@ -1,7 +1,7 @@
 import { spawn, execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync } from "node:fs";
 import { basename, join } from "node:path";
-import { needsShell, openCommand } from "../../daemon/src/platform.ts";
+import { needsShell, openCommand } from "../../daemon/src/paths.ts";
 import { runFilePath } from "../../daemon/src/run-md.ts";
 import { awbHome, ensureDaemon, findDaemon, api, reportCliError } from "./home.ts";
 import { gitInfo, scopeInfo, playbookPath, claudeArgs, awbSettings, repoRulesPath, splitResume, resumeArgs } from "./launch.ts";
