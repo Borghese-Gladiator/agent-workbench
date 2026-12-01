@@ -11,12 +11,34 @@ const AGENTS = join(fileURLToPath(new URL("..", import.meta.url)), "agents", "pl
 export type ProveDeps = {
   claude: string;
   writerTimeoutMin?: number;
+  writerFlags?: string[];
   deadline?: number;
   seedDir?: string;
   hint?: string;
   log: (line: string) => void;
   signal?: AbortSignal;
 };
+
+export type WriterLimits = { flags: string[]; timeoutMin?: number };
+
+export function writerLimits(env: NodeJS.ProcessEnv): WriterLimits {
+  const num = (name: string, ok: (n: number) => boolean) => {
+    const v = env[name];
+    if (v === undefined || v === "") return undefined;
+    const n = Number(v);
+    if (!ok(n)) throw new Error(`${name} must be a number from 1 to 1000000, not ${JSON.stringify(v)}`);
+    return n;
+  };
+  const model = env.AWB_WRITER_MODEL;
+  if (model !== undefined && !/^[A-Za-z][\w.:/-]*$/.test(model)) throw new Error(`AWB_WRITER_MODEL is not a model name: ${JSON.stringify(model)}`);
+  const turns = num("AWB_WRITER_MAX_TURNS", (n) => Number.isInteger(n) && n > 0);
+  const usd = num("AWB_WRITER_MAX_USD", (n) => n > 0);
+  const timeoutMin = num("AWB_WRITER_TIMEOUT_MIN", (n) => n > 0);
+  return {
+    flags: [...(model ? ["--model", model] : []), ...(turns ? ["--max-turns", String(turns)] : []), ...(usd ? ["--max-budget-usd", String(usd)] : [])],
+    timeoutMin,
+  };
+}
 
 export type WriterEnd = { end: string; usd: number | null; timeoutMin?: number };
 
@@ -63,7 +85,7 @@ async function runClaude(cwd: string, args: string[], prompt: string, deps: Prov
     return w;
   }
   deps.signal?.throwIfAborted();
-  const r = await run(deps.claude, ["-p", ...args, "--output-format", "stream-json", "--verbose"], cwd, prompt, timeoutMin * 60_000, deps.signal);
+  const r = await run(deps.claude, ["-p", ...(deps.writerFlags ?? []), ...args, "--output-format", "stream-json", "--verbose"], cwd, prompt, timeoutMin * 60_000, deps.signal);
   writeFileSync(logFile, r.out);
   deps.signal?.throwIfAborted();
   const w = { ...writerEnd(r.out, r.timedOut, r.code, timeoutMin), timeoutMin };

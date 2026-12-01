@@ -3,7 +3,7 @@ import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type AddressInfo } from "node:net";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { commandOf, hide, killTree, needsShell } from "./platform.ts";
+import { commandOf, hide, killTree, needsShell, startOf } from "./paths.ts";
 import { fill, type RunMd } from "./run-md.ts";
 
 const PKG = fileURLToPath(new URL("..", import.meta.url));
@@ -68,7 +68,7 @@ export async function startApp(runMd: RunMd, cwd: string, log: (l: string) => vo
 
 const groups = new Set<number>();
 
-type Leftover = { pid: number; cmd: string };
+type Leftover = { pid: number; cmd: string; start?: string };
 let leftFile = "";
 
 export const setLeftoverFile = (file: string) => (leftFile = file);
@@ -83,13 +83,24 @@ const readLeft = (file = leftFile): Leftover[] => {
 
 const writeLeft = (list: Leftover[], file = leftFile) => file && writeFileSync(file, JSON.stringify(list));
 
+const same = (l: Leftover) => {
+  try {
+    if (l.start) return startOf(l.pid).trim() === l.start;
+    return !l.cmd || commandOf(l.pid).trim() === l.cmd;
+  } catch {
+    return false;
+  }
+};
+
 function remember(pid: number) {
   if (!leftFile) return;
   let cmd = "";
+  let start = "";
   try {
     cmd = commandOf(pid).trim();
+    start = startOf(pid).trim();
   } catch {}
-  writeLeft([...readLeft().filter((l) => l.pid !== pid), { pid, cmd }]);
+  writeLeft([...readLeft().filter((l) => l.pid !== pid), { pid, cmd, start }]);
 }
 
 function forget(pid: number) {
@@ -100,7 +111,7 @@ export function killLeftovers(file = leftFile): number {
   let n = 0;
   for (const l of readLeft(file)) {
     try {
-      if (l.cmd && commandOf(l.pid).trim() !== l.cmd) continue;
+      if (!same(l)) continue;
       killTree(l.pid);
       n++;
     } catch {}
@@ -125,7 +136,10 @@ export type RunResult = { code: number; out: string; stdout?: string; timedOut: 
 export function run(cmd: string, args: string[], cwd: string, input?: string, timeoutMs = 0, signal?: AbortSignal): Promise<RunResult> {
   return new Promise((resolve) => {
     const child = spawn(cmd, args, { cwd, stdio: ["pipe", "pipe", "pipe"], env: process.env, detached: true, shell: needsShell(cmd), ...hide });
-    if (child.pid) groups.add(child.pid);
+    if (child.pid) {
+      groups.add(child.pid);
+      remember(child.pid);
+    }
     let timedOut = false;
     const kill = () => {
       try {
@@ -144,13 +158,19 @@ export function run(cmd: string, args: string[], cwd: string, input?: string, ti
     let stdout = "";
     child.stdout.on("data", (d) => ((out += d), (stdout += d)));
     child.stderr.on("data", (d) => (out += d));
-    child.on("error", (e) => resolve({ code: 127, out: String(e), stdout: "", timedOut }));
+    child.on("error", (e) => {
+      if (child.pid) forget(child.pid);
+      resolve({ code: 127, out: String(e), stdout: "", timedOut });
+    });
     child.on("close", (code) => {
       if (timer) clearTimeout(timer);
-      if (child.pid) groups.delete(child.pid);
+      if (child.pid) {
+        groups.delete(child.pid);
+        forget(child.pid);
+      }
       signal?.removeEventListener("abort", kill);
       resolve({ code: code ?? 1, out, stdout, timedOut });
     });
-    child.stdin.end(input ?? "");
+    child.stdin.on("error", () => {}).end(input ?? "");
   });
 }

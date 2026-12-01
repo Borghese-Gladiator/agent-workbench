@@ -1,4 +1,4 @@
-export type Claim = { id: string; text: string; proof?: "test" };
+export type Claim = { id: string; text: string; proof?: "test"; screenshot?: true };
 
 export type ReportResult = { status: string; attachments: { name: string; path?: string }[]; error?: string };
 export type ReportSpec = { title: string; tests: { status?: string; annotations?: { type: string }[]; results: ReportResult[] }[] };
@@ -17,8 +17,9 @@ export type GateInput = {
   writerEnd?: string;
   startError?: string;
   baseReport?: Report;
+  baseReports?: Record<string, Report>;
   carried?: Carried[];
-  kept?: Record<string, string>;
+  screenshotOf?: (id: string) => string | null;
 };
 
 export type Carried = { label: string; claims: Claim[]; report: Report };
@@ -30,13 +31,12 @@ export type GateRow = {
   reasons: string[];
   videos: string[];
   traces: string[];
-  kept?: string;
   error?: string;
   sameOnBase?: boolean;
 };
 export type GateResult = { pass: boolean; rows: GateRow[]; head: string; reasons: string[] };
 
-function specsOf(report: Report): ReportSpec[] {
+export function specsOf(report: Report): ReportSpec[] {
   const out: ReportSpec[] = [];
   const walk = (s: ReportSuite) => {
     out.push(...(s.specs ?? []));
@@ -46,29 +46,29 @@ function specsOf(report: Report): ReportSpec[] {
   return out;
 }
 
+export const claimSpecs = (report: Report, id: string) => specsOf(report).filter((s) => new RegExp(`^${id}\\b`).test(s.title));
+
 export function runGate(input: GateInput): GateResult {
   const global: string[] = [];
   if (input.savedSha !== input.head) global.push("commit changed since the run started");
   if (input.dirty) global.push("source has uncommitted changes");
   if (input.testHashAtStart !== input.testHashNow) global.push("a test file changed after the run started");
 
-  const row = (c: Claim, specs: ReportSpec[], id = c.id, baseSpecs: ReportSpec[] = [], kept?: string): GateRow => {
-    if (kept) {
-      const reasons = [...global];
-      return { id, tests: 0, status: reasons.length ? "FAIL" : "PASS", reasons, videos: [], traces: [], kept };
-    }
+  const row = (c: Claim, specs: ReportSpec[], id = c.id, baseSpecs: ReportSpec[] = []): GateRow => {
+    const shot = c.screenshot ? input.screenshotOf?.(c.id) : null;
     const mine = specs.filter((s) => new RegExp(`^${c.id}\\b`).test(s.title));
     const tests = mine.flatMap((s) => s.tests);
     const results = tests.flatMap((t) => t.results);
     const reasons: string[] = [];
     if (mine.length === 0 && c.proof !== "test" && input.startError) reasons.push(`Playwright did not start: ${input.startError}`);
     else if (mine.length === 0) reasons.push(input.writerEnd ? `no test (test writer: ${input.writerEnd})` : "no test");
+    if (c.screenshot && !shot) reasons.push("no dark screenshot at 1440px");
     const skipped = tests.some(
       (t) => t.status === "skipped" || t.annotations?.some((a) => a.type === "skip" || a.type === "fixme"),
     );
     if (skipped) reasons.push("skipped");
     if (results.some((r) => r.status !== "passed")) reasons.push("not passed");
-    const onBase = baseSpecs.filter((s) => new RegExp(`^${c.id}\\b`).test(s.title)).flatMap((s) => s.tests);
+    const onBase = (input.baseReports?.[c.id] ? specsOf(input.baseReports[c.id]) : baseSpecs).filter((s) => new RegExp(`^${c.id}\\b`).test(s.title)).flatMap((s) => s.tests);
     if (c.proof === "test" && onBase.length && onBase.every((t) => t.results.length && t.results.every((r) => r.status === "passed")))
       reasons.push("passes on the base commit");
     const files = (name: string) =>
@@ -92,7 +92,7 @@ export function runGate(input: GateInput): GateResult {
   const specs = specsOf(input.report);
   const baseSpecs = input.baseReport ? specsOf(input.baseReport) : [];
   const rows = [
-    ...input.claims.map((c) => row(c, specs, c.id, baseSpecs, input.kept?.[c.id])),
+    ...input.claims.map((c) => row(c, specs, c.id, baseSpecs)),
     ...(input.carried ?? []).flatMap((k) => k.claims.map((c) => row(c, specsOf(k.report), `${k.label}/${c.id}`))),
   ];
   return { pass: rows.length > 0 && rows.every((r) => r.status === "PASS"), rows, head: input.head, reasons: global };
@@ -126,7 +126,7 @@ export function junitReport(xml: string): Report {
 export function claimTable(g: GateResult): string {
   const lines = g.rows.map(
     (r) =>
-      `${r.id.padEnd(5)} ${r.status}  tests=${r.tests}${r.kept ? `  kept from ${r.kept.slice(0, 10)}` : ""}${r.reasons.length ? "  " + r.reasons.join(", ") : ""}${r.error ? `  error: ${r.error}` : ""}`,
+      `${r.id.padEnd(5)} ${r.status}  tests=${r.tests}${r.reasons.length ? "  " + r.reasons.join(", ") : ""}${r.error ? `  error: ${r.error}` : ""}`,
   );
   return [...lines, `gate: ${g.pass ? "PASS" : "FAIL"} at ${g.head.slice(0, 10)}`].join("\n");
 }

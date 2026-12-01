@@ -1,21 +1,21 @@
 import { execFile } from "node:child_process";
 import { on } from "node:events";
 import { existsSync, readdirSync } from "node:fs";
-import { homedir } from "node:os";
-import { dirname, join, sep } from "node:path";
+import { dirname, join } from "node:path";
 import { emitKeypressEvents } from "node:readline";
 import { parseArgs, promisify } from "node:util";
+import { withinPath, homeDir, currentPlatform } from "../../daemon/src/paths.ts";
 
 const run = promisify(execFile);
 const git = async (cwd: string, ...args: string[]) => (await run("git", args, { cwd, windowsHide: true })).stdout.trim();
 
 export type Wt = { repo: string; name: string; path: string; branch: string; dirty: number; age: string };
 
-export function wtRoot(flag?: string, env = process.env, cwd = process.cwd(), home = homedir()): string {
+export function wtRoot(flag?: string, env = process.env, cwd = process.cwd(), home = homeDir(), platform = currentPlatform()): string {
   const set = flag ?? env.AWB_WORKTREES;
   if (set) return set;
   const klaviyo = join(home, "Klaviyo", "Repos");
-  return join((process.platform === "win32" ? (cwd + sep).toLowerCase().startsWith((klaviyo + sep).toLowerCase()) : (cwd + sep).startsWith(klaviyo + sep)) ? klaviyo : home, "LOCAL_worktrees");
+  return join(withinPath(klaviyo, cwd, platform) ? klaviyo : home, "LOCAL_worktrees");
 }
 
 const dirs = (p: string) =>

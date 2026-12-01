@@ -2,7 +2,7 @@ import { mkdirSync, writeFileSync, renameSync, rmSync, readFileSync, realpathSyn
 import { join } from "node:path";
 import type { AddressInfo } from "node:net";
 import { alive, openStore } from "./store.ts";
-import { currentLimit } from "./config.ts";
+import { autoResume, currentLimit } from "./config.ts";
 import { isAwbSession, stopSessions } from "./task-helpers.ts";
 import { createApp } from "./server.ts";
 import { RESTART_REASON, createStacks, migrateStacks } from "./stacks.ts";
@@ -12,6 +12,7 @@ import { notify, runMessage } from "./notify.ts";
 import { createLog } from "./log.ts";
 import { killChildren } from "./prove.ts";
 import { killLeftovers, setLeftoverFile } from "./process.ts";
+import { writerLimits } from "./writer.ts";
 import { createScheduler, migrateJobs, scheduleRoutes } from "./schedule.ts";
 
 export async function startDaemon(home: string) {
@@ -59,11 +60,13 @@ export async function startDaemon(home: string) {
       },
     },
   );
+  const limits = writerLimits(process.env);
   const routes = taskRoutes(
     stacks,
     {
       claude: process.env.AWB_WRITER_CLAUDE || "claude",
-      writerTimeoutMin: Number(process.env.AWB_WRITER_TIMEOUT_MIN || 30),
+      writerTimeoutMin: limits.timeoutMin ?? 30,
+      writerFlags: limits.flags,
     },
     runner,
     (id) => store.feedRow(id)?.usage ?? null,
@@ -88,7 +91,7 @@ export async function startDaemon(home: string) {
   const schedule = setInterval(() => scheduler.tick().catch((err) => log("warn", "schedule", "error", { error: err })), 30_000);
   schedule.unref();
   log("info", "daemon", "start", { pid: process.pid, port, home });
-  if (process.env.AWB_AUTORESUME === "1") {
+  if (autoResume()) {
     const r = resumeStopped(stacks, runner);
     log("info", "daemon", "autoresume", { started: r.started.map((x) => x.id), skipped: r.skipped });
   }

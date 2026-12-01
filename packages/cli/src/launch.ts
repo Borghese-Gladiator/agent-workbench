@@ -1,23 +1,21 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
-import { homedir } from "node:os";
 import { basename, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { quote } from "../../daemon/src/run-md.ts";
+import { homeDir, toRulePath } from "../../daemon/src/paths.ts";
 import { HOOK_EVENTS } from "./hook-send.ts";
 
-export const DEFAULT_PLAYBOOK = fileURLToPath(new URL("../playbook.md", import.meta.url));
-export const SKILLS_DIR = fileURLToPath(new URL("../plugin/skills/feat", import.meta.url));
-export const HOOK_SCRIPT = fileURLToPath(new URL("./hook-send.ts", import.meta.url));
-export const PLUGIN_DIR = fileURLToPath(new URL("../plugin", import.meta.url));
+export { toRulePath };
 
-// Claude Code permission rules match POSIX-style paths. On Windows "C:\Users\me" is written "/c/Users/me".
-export const toRulePath = (p: string, platform: string = process.platform) =>
-  platform === "win32" ? p.replaceAll("\\", "/").replace(/^([A-Za-z]):/, (_, d: string) => `/${d.toLowerCase()}`) : p;
+export const DEFAULT_PLAYBOOK = fileURLToPath(new URL("../playbook.md", import.meta.url));
+export const SKILLS_DIR = fileURLToPath(new URL("../../../skills/feat", import.meta.url));
+export const HOOK_SCRIPT = fileURLToPath(new URL("./hook-send.ts", import.meta.url));
+export const PLUGIN_DIR = fileURLToPath(new URL("../../..", import.meta.url));
 
 export const hookCommand = (node = process.execPath, script = HOOK_SCRIPT) => [node, "--disable-warning=ExperimentalWarning", script].map(quote).join(" ");
 
-export function userStatusLine(settingsFile = join(homedir(), ".claude", "settings.json")): string | undefined {
+export function userStatusLine(settingsFile = join(homeDir(), ".claude", "settings.json")): string | undefined {
   try {
     return JSON.parse(readFileSync(settingsFile, "utf8")).statusLine?.command;
   } catch {

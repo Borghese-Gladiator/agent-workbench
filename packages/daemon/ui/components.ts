@@ -41,7 +41,6 @@ export const taskOf = (d: Data, s: Session) =>
 
 export const Chip = ({ s, label }: { s: string; label?: string }) =>
   html`<span class=${"chip " + toneOf(s)}><i></i>${label ?? (s === "PASS" ? "Passed" : s === "FAIL" ? "Failed" : s)}</span>`;
-export const State = Chip;
 export const Pass = ({ pass }: { pass: boolean }) => html`<${Chip} s=${pass ? "PASS" : "FAIL"} />`;
 
 export const Branch = ({ b }: { b?: string | null }) =>

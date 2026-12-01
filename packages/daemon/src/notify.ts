@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { basenameOf, hide } from "./platform.ts";
+import { basenameOf, currentPlatform, hide, isWindows } from "./paths.ts";
 import type { RunState, Stacks } from "./stacks.ts";
 import type { Log } from "./log.ts";
 
@@ -23,12 +23,12 @@ const BALLOON = [
 
 export type NotifyCommand = { cmd: string; args: string[]; env?: Record<string, string> };
 
-export function notifyCommand(title: string, body: string, custom?: string, platform = process.platform): NotifyCommand {
+export function notifyCommand(title: string, body: string, custom?: string, platform = currentPlatform()): NotifyCommand {
   if (custom) return { cmd: custom, args: [title, body] };
   if (platform === "darwin") {
     return { cmd: "osascript", args: ["-e", "on run argv", "-e", "display notification (item 2 of argv) with title (item 1 of argv)", "-e", "end run", title, body] };
   }
-  if (platform === "win32") {
+  if (isWindows(platform)) {
     return { cmd: "powershell", args: ["-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-Command", BALLOON], env: { AWB_NOTIFY_TITLE: title, AWB_NOTIFY_BODY: body } };
   }
   return { cmd: "notify-send", args: [title, body] };

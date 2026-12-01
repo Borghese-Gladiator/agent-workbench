@@ -21,7 +21,17 @@ export function testFileClaim(f: string): string | null {
   return f.match(/^c\d+/i)![0].toUpperCase();
 }
 
-export const repoTests = (dir: string) => (existsSync(dir) ? readdirSync(dir).filter((f) => testFileClaim(f)).sort() : []);
+export function claimHash(dir: string, id: string): string {
+  const h = createHash("sha256");
+  if (!existsSync(dir)) return h.digest("hex");
+  for (const f of readdirSync(dir).sort()) {
+    if (testFileClaim(f) !== id) continue;
+    h.update(f).update("\0").update(readFileSync(join(dir, f))).update("\0");
+  }
+  return h.digest("hex");
+}
+
+export const repoTests =(dir: string) => (existsSync(dir) ? readdirSync(dir).filter((f) => testFileClaim(f)).sort() : []);
 
 const specsText = (dir: string) =>
   existsSync(dir) ? readdirSync(dir).filter((f) => SPEC.test(f)).map((f) => readFileSync(join(dir, f), "utf8")).join("\n") : "";
