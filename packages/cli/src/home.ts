@@ -1,15 +1,15 @@
 import { readFileSync, openSync, closeSync, mkdirSync, realpathSync, rmSync, statSync } from "node:fs";
-import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { homeDir, samePath } from "../../daemon/src/paths.ts";
 
 export type DaemonInfo = { pid: number; port: number; startedAt: string };
 
 const DAEMON_MAIN = fileURLToPath(new URL("../../daemon/src/main.ts", import.meta.url));
 
 export function awbHome(env = process.env): string {
-  const home = resolve(env.AWB_HOME || join(homedir(), ".awb"));
+  const home = resolve(env.AWB_HOME || join(homeDir(), ".awb"));
   try {
     return realpathSync(home);
   } catch {
@@ -35,7 +35,7 @@ function pidAlive(pid: number): boolean {
   }
 }
 
-const same = (a: string, b: string) => (process.platform === "win32" ? a.toLowerCase() === b.toLowerCase() : a === b);
+const same = (a: string, b: string) => samePath(a, b);
 
 export async function healthy(info: DaemonInfo, home: string): Promise<boolean> {
   if (!pidAlive(info.pid)) return false;

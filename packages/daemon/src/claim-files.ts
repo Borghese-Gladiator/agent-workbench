@@ -1,8 +1,9 @@
 import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
-import { basename, isAbsolute, join, relative, sep } from "node:path";
+import { basename, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Claim } from "./gate.ts";
+import { containsPath, toPosix } from "./paths.ts";
 import { PROOF_DIR, testFileClaim } from "./proof-tests.ts";
 
 const ALWAYS_ALL = /(^|\/)(package-lock\.json|yarn\.lock|pnpm-lock\.yaml|poetry\.lock|Pipfile\.lock|requirements[\w.-]*\.txt|package\.json|pyproject\.toml|tsconfig[\w.-]*\.json|\.awb\/run\.md)$/;
@@ -10,10 +11,7 @@ const ALWAYS_ALL = /(^|\/)(package-lock\.json|yarn\.lock|pnpm-lock\.yaml|poetry\
 export type ClaimFiles = Map<string, string[]>;
 export type Passes = Record<string, { sha: string; hash: string; files: string[] }>;
 
-const inside = (p: string, base: string) => {
-  const r = relative(base, p);
-  return r !== "" && !r.startsWith("..") && !isAbsolute(r);
-};
+const inside = (p: string, base: string) => containsPath(base, p);
 
 export function coverageFiles(dir: string, worktree: string): ClaimFiles {
   const out: ClaimFiles = new Map();
@@ -32,8 +30,8 @@ export function coverageFiles(dir: string, worktree: string): ClaimFiles {
     const ids = paths.filter((p) => inside(p, proof)).map((p) => testFileClaim(basename(p))).filter((id): id is string => !!id);
     if (!ids.length) continue;
     const files = paths
-      .filter((p) => inside(p, root) && !inside(p, proof) && !p.split(sep).includes("node_modules"))
-      .map((p) => relative(root, p).split(sep).join("/"));
+      .filter((p) => inside(p, root) && !inside(p, proof) && !toPosix(p).split("/").includes("node_modules"))
+      .map((p) => toPosix(relative(root, p)));
     for (const id of ids) out.set(id, [...new Set([...(out.get(id) ?? []), ...files])].sort());
   }
   return out;

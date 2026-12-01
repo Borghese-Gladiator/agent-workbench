@@ -1,5 +1,5 @@
 import type { DatabaseSync } from "node:sqlite";
-import { basenameOf } from "./platform.ts";
+import { basenameOf } from "./paths.ts";
 
 export type CostRow = { day: string; repo: string; task_id: string | null; title: string | null; kind: "session" | "writer"; usd: number };
 export type CostReport = {

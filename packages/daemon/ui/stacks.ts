@@ -73,13 +73,16 @@ const readArchived = (): Set<string> => {
 };
 
 function StackPanel({ st, d, costly, onSaved, action, rows }: { st: Json; d: Data; costly: Set<string>; onSaved: () => void; action: unknown; rows: Json[] }) {
+  const many = st.tasks.length > 1;
   return html`<section class="panel" key=${st.id + ":" + st.version}>
     <div class="panel-head">
-      <h3>${repoName(st.repo)} <span class="muted">· base <span class="mono">${st.base}</span> · version ${st.version} · <${Id} v=${st.id} /></span></h3>
+      <h3>${many ? html`${repoName(st.repo)} <span class="muted">· base <span class="mono">${st.base}</span> · version ${st.version} · <${Id} v=${st.id} /></span>` : st.tasks[0]?.title}</h3>
       ${action}
     </div>
-    <${Progress} tasks=${st.tasks} />
-    <p class="muted">Stack cost <b class="mono">${usd(stackCost(st.tasks, d.taskUsd))} USD</b></p>
+    ${many
+      ? html`<${Progress} tasks=${st.tasks} />
+    <p class="muted">Stack cost <b class="mono">${usd(stackCost(st.tasks, d.taskUsd))} USD</b></p>`
+      : null}
     ${st.tasks.length
       ? html`<table class="list">
           <colgroup><col class="c-i" /><col class="c-state" /><col /><col class="c-branch" /><col class="c-usd" /><col class="c-pr" /><col class="c-end" /></colgroup>

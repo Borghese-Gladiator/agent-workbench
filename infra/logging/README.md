@@ -9,8 +9,8 @@ awb settings for this stack:
 | Setting | Default | Job |
 | --- | --- | --- |
 | `AWB_GRAFANA_URL` | none | When set, the awb task page links to the "awb" dashboard for that task. |
-| `AWB_ALLOY_URL` | `http://127.0.0.1:12345` | `awb doctor` asks Alloy if it is ready. No answer means "off", not a failure. |
-| `AWB_LOKI_URL` | `http://127.0.0.1:3100` | `awb doctor` fails if the newest line in Loki is more than 2 min older than the newest local line. |
+| `AWB_ALLOY_URL` | none | `awb doctor` asks Alloy if it is ready, only when this or `AWB_LOKI_URL` is set. No answer means "off", not a failure. With both unset, the default URL is `http://127.0.0.1:12345`. |
+| `AWB_LOKI_URL` | none | `awb doctor` fails if the newest line in Loki is more than 2 min older than the newest local line. With both unset, the default URL is `http://127.0.0.1:3100`. |
 
 | Service | Image | Port | Job |
 | --- | --- | --- | --- |
