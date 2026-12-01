@@ -85,6 +85,10 @@ How the runner works:
 | `AWB_AUTORESUME` | on | Set to `0` to keep a run stopped when the daemon starts again. By default, every run that a restart stopped starts again from its first waiting task. |
 | `AWB_TASK_TIMEOUT_MIN` | 45 | The time limit of a task session. |
 | `AWB_WRITER_TIMEOUT_MIN` | 30 | The time limit of the test writer. In a task session, it gets only the time left. |
+| `AWB_WRITER_MODEL` | none | The model of the test writer. No value gives no `--model` flag. |
+| `AWB_WRITER_MAX_TURNS` | none | The turn limit of one test writer session. No value gives no `--max-turns` flag. |
+| `AWB_WRITER_MAX_USD` | none | The cost limit of one test writer session. No value gives no `--max-budget-usd` flag. A value that is not a number above 0 stops the daemon at start. |
+| `AWB_BEAT_MS` | 30000 | The time between the keep-alive lines on a proof or ship stream. |
 | `AWB_CLAUDE` | `claude` | Replaces `claude` in the launcher and the task sessions. |
 | `AWB_WRITER_CLAUDE` | `claude` | Replaces `claude` in the test writer. |
 | `AWB_LOG_KEEP_DAYS` | `none` | Deletes log files older than this number of days. `none` keeps every file. |

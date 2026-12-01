@@ -11,6 +11,7 @@ import { loggingCmd } from "./logging.ts";
 import { helpFor, helpIndex } from "./help.ts";
 import { runLine, stackSetLines } from "./lines.ts";
 import { logText, type LogLine } from "../../daemon/src/log.ts";
+import { streamNdjson as stream } from "./stream.ts";
 
 const args = process.argv.slice(2);
 if (args[0] === "-C") {
@@ -280,37 +281,8 @@ function writerLine(w: { end: string; usd: number | null; timeoutMin?: number })
   return `test writer: ${w.end}, ${cost}, limit ${w.timeoutMin ?? "?"} min`;
 }
 
-async function streamNdjson(path: string, body: object, onResult: (r: any) => number): Promise<number> {
-  const d = await ensureDaemon(home);
-  const res = await fetch(`http://127.0.0.1:${d.port}${path}`, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify(body),
-  });
-  if (!res.ok) {
-    console.error(`awb: ${(await res.json()).error}`);
-    return 1;
-  }
-  let buf = "";
-  let code = 1;
-  const decoder = new TextDecoder();
-  for await (const chunk of res.body!) {
-    buf += decoder.decode(chunk, { stream: true });
-    let i;
-    while ((i = buf.indexOf("\n")) >= 0) {
-      const text = buf.slice(0, i);
-      buf = buf.slice(i + 1);
-      if (!text) continue;
-      const msg = JSON.parse(text);
-      if (msg.log) printError(`awb: ${msg.log}`);
-      if (msg.error && msg.table) {
-        printError(`awb: ${msg.error}`);
-        console.log(msg.table);
-      } else if (msg.error) console.error(`awb: ${msg.error}`);
-      if (msg.result) code = onResult(msg.result);
-    }
-  }
-  return code;
+function streamNdjson(path: string, body: object, onResult: (r: any) => number, tries?: number): Promise<number> {
+  return stream({ port: () => ensureDaemon(home).then((d) => d.port), log: printError, tries }, path, body, onResult);
 }
 
 async function shipCmd(json: boolean, outputFile?: string, changesFile?: string): Promise<number> {
@@ -332,7 +304,7 @@ async function shipCmd(json: boolean, outputFile?: string, changesFile?: string)
     if (json) console.log(JSON.stringify(r, null, 2));
     else console.log(`${r.table}\nDraft PR: ${r.url}`);
     return 0;
-  });
+  }, 1);
 }
 
 function printRun(r: any, json: boolean) {

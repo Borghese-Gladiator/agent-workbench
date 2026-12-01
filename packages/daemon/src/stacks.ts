@@ -132,6 +132,8 @@ export function validateTasks(tasks: unknown): TaskInput[] {
       if (ids.has(c.id)) throw new StackError(`task ${i}: duplicate claim id ${c.id}`, 400);
       if (c.proof !== undefined && c.proof !== "browser" && c.proof !== "test")
         throw new StackError(`task ${i}: claim ${c.id} proof must be "browser" or "test"`, 400);
+      if (c.screenshot !== undefined && c.screenshot !== true)
+        throw new StackError(`task ${i}: claim ${c.id} screenshot must be true`, 400);
       ids.add(c.id);
     }
     return {
@@ -139,7 +141,12 @@ export function validateTasks(tasks: unknown): TaskInput[] {
       title: t.title.trim(),
       context: t.context.trim(),
       description: t.description.trim(),
-      claims: t.claims.map((c: Claim) => ({ id: c.id, text: c.text.trim(), ...(c.proof === "test" ? { proof: "test" as const } : {}) })),
+      claims: t.claims.map((c: Claim) => ({
+        id: c.id,
+        text: c.text.trim(),
+        ...(c.proof === "test" ? { proof: "test" as const } : {}),
+        ...(c.screenshot === true ? { screenshot: true as const } : {}),
+      })),
     };
   });
 }

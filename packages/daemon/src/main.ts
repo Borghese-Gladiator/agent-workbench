@@ -12,6 +12,7 @@ import { notify, runMessage } from "./notify.ts";
 import { createLog } from "./log.ts";
 import { killChildren } from "./prove.ts";
 import { killLeftovers, setLeftoverFile } from "./process.ts";
+import { writerLimits } from "./writer.ts";
 import { createScheduler, migrateJobs, scheduleRoutes } from "./schedule.ts";
 
 export async function startDaemon(home: string) {
@@ -59,11 +60,13 @@ export async function startDaemon(home: string) {
       },
     },
   );
+  const limits = writerLimits(process.env);
   const routes = taskRoutes(
     stacks,
     {
       claude: process.env.AWB_WRITER_CLAUDE || "claude",
-      writerTimeoutMin: Number(process.env.AWB_WRITER_TIMEOUT_MIN || 30),
+      writerTimeoutMin: limits.timeoutMin ?? 30,
+      writerFlags: limits.flags,
     },
     runner,
     (id) => store.feedRow(id)?.usage ?? null,

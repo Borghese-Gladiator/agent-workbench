@@ -57,6 +57,14 @@ test("a task with no claims never passes", () => {
   assert.equal(runGate(base(good, { claims: [] })).pass, false);
 });
 
+test("a screenshot claim fails without its dark 1440px file, and passes with it", () => {
+  const claims = [{ id: "C1", text: "a", screenshot: true as const }, { id: "C2", text: "b" }];
+  const missing = runGate(base(good, { claims, screenshotOf: () => null }));
+  assert.deepEqual(missing.rows.map((r) => [r.id, r.reasons]), [["C1", ["no dark screenshot at 1440px"]], ["C2", []]]);
+  const found = runGate(base(good, { claims, screenshotOf: (id) => (id === "C1" ? "/p/C1.png" : null) }));
+  assert.equal(found.pass, true);
+});
+
 const junit = `<?xml version="1.0"?><testsuites><testsuite name="x">
 <testcase name="C1: replan keeps &quot;Dentist&quot;" time="0.1"/>
 <testcase name="C2: no conflict" time="0.1"><failure message="boom">x</failure></testcase>

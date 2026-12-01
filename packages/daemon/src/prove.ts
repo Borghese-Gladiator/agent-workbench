@@ -2,12 +2,12 @@ import { execFileSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { runGate, claimTable, junitReport, type Carried, type Claim, type GateResult, type Report } from "./gate.ts";
+import { runGate, claimTable, claimSpecs, junitReport, type Carried, type Claim, type GateResult, type Report, type ReportSpec } from "./gate.ts";
 import { parseRunMd, parseSeed, parseTest, fillTest } from "./run-md.ts";
 import type { Task } from "./stacks.ts";
 import { PLAYWRIGHT, git, run, startApp } from "./process.ts";
 import { seedCache, seedCopy } from "./seed.ts";
-import { PROOF_DIR, removeTests, repoTests, testHash } from "./proof-tests.ts";
+import { PROOF_DIR, claimHash, removeTests, repoTests, testFileClaim, testHash } from "./proof-tests.ts";
 import { runTestWriter, runWriter, writeMissing, eachClaim, type ProveDeps, type WriterEnd } from "./writer.ts";
 
 export { run, killChildren } from "./process.ts";
@@ -18,7 +18,14 @@ export { writerPrompt, writerEnd, writerLimit, testWriterPrompt, joinWriterEnds,
 const NODE_MODULES = join(fileURLToPath(new URL("..", import.meta.url)), "..", "..", "node_modules");
 
 export function claimsMarkdown(task: Pick<Task, "title" | "claims">, url: string): string {
-  return `# Claims: ${task.title}\n\nSite: ${url}\n\n${task.claims.map((c) => `- ${c.id}: ${c.text}`).join("\n")}\n`;
+  const shots = task.claims.filter((c) => c.screenshot);
+  return `# Claims: ${task.title}
+
+Site: ${url}
+
+${task.claims.map((c) => `- ${c.id}: ${c.text}`).join("\n")}
+
+${shots.length ? `These claims need a dark-mode screenshot at 1440px, in proof/screens/<claim id>.png: ${shots.map((c) => c.id).join(", ")}.\n` : ""}`;
 }
 
 export function proofConfig(url: string): string {
@@ -34,8 +41,8 @@ export default defineConfig({
 `;
 }
 
-async function runRepoTests(folder: string, worktree: string, testCmd: string, log: (l: string) => void, from = folder, name = "junit", signal?: AbortSignal) {
-  const files = repoTests(join(from, "proof-tests"));
+async function runRepoTests(folder: string, worktree: string, testCmd: string, log: (l: string) => void, from = folder, name = "junit", signal?: AbortSignal, filesOverride?: string[]) {
+  const files = filesOverride ?? repoTests(join(from, "proof-tests"));
   const work = join(worktree, PROOF_DIR);
   rmSync(work, { recursive: true, force: true });
   mkdirSync(work);
@@ -60,19 +67,56 @@ function mergeBase(worktree: string, base: string | null): string | null {
   return null;
 }
 
-async function runBaseTests(task: Task, folder: string, worktree: string, testCmd: string, log: (l: string) => void, signal?: AbortSignal) {
+type BaseEntry = { hash: string; sha: string; specs: ReportSpec[] };
+type BaseCache = Record<string, BaseEntry>;
+
+const baseFile = (folder: string) => join(folder, "proof", "base.json");
+
+function readBaseCache(folder: string): BaseCache {
+  try {
+    return JSON.parse(readFileSync(baseFile(folder), "utf8")) as BaseCache;
+  } catch {
+    return {};
+  }
+}
+
+const saveBaseCache = (folder: string, cache: BaseCache) => writeFileSync(baseFile(folder), JSON.stringify(cache));
+
+async function runBaseTests(task: Task, folder: string, worktree: string, testCmd: string, log: (l: string) => void, claims: Claim[], signal?: AbortSignal) {
   const sha = mergeBase(worktree, task.base);
   if (!sha) return log(`base run skipped: no merge base with ${task.base ?? "(no base)"}`);
   if (git(worktree, "status", "--porcelain") !== "") return log("base run skipped: the worktree has uncommitted changes");
+  const tests = join(folder, "proof-tests");
+  const cache = readBaseCache(folder);
+  const missing = claims.filter((c) => {
+    const e = cache[c.id];
+    return !e || e.sha !== sha || e.hash !== claimHash(tests, c.id);
+  });
+  if (!missing.length) return log("base run skipped: the result of each claim is kept from an earlier run");
+  const files = repoTests(tests).filter((f) => missing.some((c) => testFileClaim(f) === c.id));
+  if (!files.length) return;
   const head = git(worktree, "rev-parse", "HEAD");
   const branch = git(worktree, "rev-parse", "--abbrev-ref", "HEAD");
   git(worktree, "switch", "-q", "--detach", sha);
   try {
-    await runRepoTests(folder, worktree, testCmd, log, folder, "base-junit", signal);
+    await runRepoTests(folder, worktree, testCmd, log, folder, "base-junit", signal, files);
+    const xml = join(folder, "proof", "base-junit.xml");
+    if (!existsSync(xml)) return log("base run skipped: the test command wrote no report");
+    const report = junitReport(readFileSync(xml, "utf8"));
+    for (const c of missing) cache[c.id] = { hash: claimHash(tests, c.id), sha, specs: claimSpecs(report, c.id) };
+    saveBaseCache(folder, cache);
   } finally {
     git(worktree, "switch", "-q", ...(branch === "HEAD" ? ["--detach", head] : [branch]));
   }
 }
+
+const baseReportsOf = (folder: string, claims: Claim[]): Record<string, Report> => {
+  const cache = readBaseCache(folder);
+  const tests = join(folder, "proof-tests");
+  return Object.fromEntries(
+    claims.filter((c) => cache[c.id] && cache[c.id].hash === claimHash(tests, c.id)).map((c) => [c.id, { suites: [{ specs: cache[c.id].specs }] }]),
+  );
+};
 
 export function gateFromDisk(claims: Claim[], folder: string, worktree: string): GateResult {
   const proof = join(folder, "proof");
@@ -92,6 +136,8 @@ export function gateFromDisk(claims: Claim[], folder: string, worktree: string):
     fileExists: existsSync,
     writerEnd: read("writer-end.txt") || undefined,
     baseReport: read("base-junit.xml") ? junitReport(read("base-junit.xml")) : undefined,
+    baseReports: baseReportsOf(folder, claims),
+    screenshotOf: (id) => (existsSync(join(proof, "screens", `${id}.png`)) ? join(proof, "screens", `${id}.png`) : null),
     carried: (read("carried.json") ? (JSON.parse(read("carried.json")) as CarriedTask[]) : []).map(
       (k): Carried => ({ label: k.label, claims: k.claims, report: read(`carried-${k.label}.xml`) ? junitReport(read(`carried-${k.label}.xml`)) : { suites: [] } }),
     ),
@@ -115,8 +161,10 @@ export async function prove(task: Task, worktree: string, runMdText: string, dep
   const proof = join(folder, "proof");
   mkdirSync(tests, { recursive: true });
   if (!existsSync(join(folder, "node_modules"))) symlinkSync(NODE_MODULES, join(folder, "node_modules"), "junction");
+  const baseKept = readBaseCache(folder);
   rmSync(proof, { recursive: true, force: true });
   mkdirSync(proof, { recursive: true });
+  writeFileSync(baseFile(folder), JSON.stringify(baseKept));
   rmSync(join(worktree, PROOF_DIR), { recursive: true, force: true });
 
   const head = git(worktree, "rev-parse", "HEAD");
@@ -155,7 +203,8 @@ export async function prove(task: Task, worktree: string, runMdText: string, dep
     }
     if (testClaims.length && testCmd) {
       await runRepoTests(folder, worktree, testCmd, deps.log, folder, "junit", deps.signal);
-      await runBaseTests(task, folder, worktree, testCmd, deps.log, deps.signal);
+      const passed = testClaims.filter((c) => gateFromDisk([c], folder, worktree).rows[0]?.status === "PASS");
+      if (passed.length) await runBaseTests(task, folder, worktree, testCmd, deps.log, passed, deps.signal);
     }
     if (carried.length && testCmd) {
       writeFileSync(join(proof, "carried.json"), JSON.stringify(carried));
