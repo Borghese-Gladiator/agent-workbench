@@ -6,9 +6,14 @@ import { join } from "node:path";
 import { openStore } from "../src/store.ts";
 import { RESTART_REASON, createStacks, migrateStacks } from "../src/stacks.ts";
 import { createRunner, resumeStopped, STOPPED_BY_YOU, type Session } from "../src/runner.ts";
-import { currentLimit, setStackLimit } from "../src/config.ts";
+import { autoResume, currentLimit, setStackLimit } from "../src/config.ts";
 import { killLeftovers, setLeftoverFile } from "../src/process.ts";
+import { run } from "../src/prove.ts";
 import { runGate } from "../src/gate.ts";
+
+const until = async (ok: () => boolean) => {
+  for (let i = 0; i < 100 && !ok(); i++) await new Promise((r) => setTimeout(r, 20));
+};
 
 const tasks = [1, 2, 3].map((n) => ({ title: `T${n}`, context: "c", description: "d", claims: [{ id: "C1", text: "x" }] }));
 const make = () => {
@@ -56,6 +61,13 @@ test("config: awb limit is stored, bounded, and wins over the env default", () =
   assert.throws(() => setStackLimit(home, "x"), /1 to 5/);
 });
 
+test("autoResume is on with no setting, and only AWB_AUTORESUME=0 turns it off", () => {
+  assert.equal(autoResume(undefined), true);
+  assert.equal(autoResume("1"), true);
+  assert.equal(autoResume("yes"), true);
+  assert.equal(autoResume("0"), false);
+});
+
 test("resumeStopped: a restart-stopped run starts again from the first waiting task", () => {
   const { stacks, stack } = make();
   const [t1, t2] = stack.tasks;
@@ -79,6 +91,30 @@ test("leftover app servers: stop only a pid whose command still matches", () => 
   setLeftoverFile(file);
   writeFileSync(file, JSON.stringify([{ pid: 2_000_000_000, cmd: "next start" }]));
   assert.equal(killLeftovers(file), 0);
+  assert.equal(readFileSync(file, "utf8"), "[]");
+});
+
+test("a run() child that a restart leaves behind is in the leftover file, and killLeftovers ends it", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "awb-left-run-"));
+  const file = join(dir, "apps.json");
+  setLeftoverFile(file);
+  const p = run("sh", ["-c", "sleep 60"], "/");
+  await until(() => readFileSync(file, "utf8") !== "[]");
+  const left = JSON.parse(readFileSync(file, "utf8")) as { pid: number; cmd: string }[];
+  assert.equal(left.length, 1);
+  assert.match(left[0].cmd, /sleep 60/);
+  assert.equal(killLeftovers(file), 1);
+  const r = await p;
+  assert.notEqual(r.code, 0);
+  assert.equal(readFileSync(file, "utf8"), "[]");
+});
+
+test("a run() child that ends leaves no record in the leftover file", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "awb-left-done-"));
+  const file = join(dir, "apps.json");
+  setLeftoverFile(file);
+  const r = await run("sh", ["-c", "echo hi"], "/");
+  assert.equal(r.code, 0);
   assert.equal(readFileSync(file, "utf8"), "[]");
 });
 

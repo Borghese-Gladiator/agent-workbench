@@ -4,27 +4,60 @@ import { lastGate } from "./select.ts";
 
 type Msg = [string, boolean];
 
-function Buttons({ t, setMsg, reload }: { t: Json; setMsg: (m: Msg) => void; reload: () => void }) {
-  const fail = (err: unknown) => setMsg([(err as Error).message, true]);
-  const retry = async () => {
-    try {
-      await post("/api/retry", { taskId: t.id });
-      setMsg(["Retried. The run starts again.", false]);
-      setTimeout(reload, 800);
-    } catch (err) {
-      fail(err);
-    }
-  };
+function DropTask({ t, setMsg }: { t: Json; setMsg: (m: Msg) => void }) {
   const drop = async () => {
     if (!confirm("Drop the task " + t.title + "? Its attempts and gate results are removed.")) return;
     try {
       await post("/api/tasks/rm", { ids: [t.id] });
       location.hash = "#/stacks";
     } catch (err) {
-      fail(err);
+      setMsg([(err as Error).message, true]);
     }
   };
-  return html`<button class="primary" onClick=${retry}>Retry</button><button class="danger" onClick=${drop}>Drop</button>`;
+  return html`<button class="danger" onClick=${drop}>Drop</button>`;
+}
+
+function RetryTask({ t, setMsg, reload }: { t: Json; setMsg: (m: Msg) => void; reload: () => void }) {
+  const retry = async () => {
+    try {
+      await post("/api/retry", { taskId: t.id });
+      setMsg(["Retried. The run starts again.", false]);
+      setTimeout(reload, 800);
+    } catch (err) {
+      setMsg([(err as Error).message, true]);
+    }
+  };
+  return html`<button class="primary" onClick=${retry}>Retry task</button>`;
+}
+
+async function streamRewrite(t: Json, ids: string[], setOut: (s: string) => void) {
+  let text = "";
+  setOut(text);
+  const r = await fetch("/api/prove", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ repo: t.stack.repo, branch: t.branch, worktree: t.worktree, rewrite: ids }),
+  });
+  if (!r.ok || !r.body) {
+    setOut((await r.json()).error);
+    return;
+  }
+  const reader = r.body.pipeThrough(new TextDecoderStream()).getReader();
+  let buf = "";
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buf += value;
+    let i;
+    while ((i = buf.indexOf("\n")) >= 0) {
+      const raw = buf.slice(0, i);
+      buf = buf.slice(i + 1);
+      if (!raw.trim()) continue;
+      const m = JSON.parse(raw);
+      text += (m.log ?? m.error ?? (m.result ? (m.result.pass ? "PASS" : "FAIL") + "\n" + m.result.table : "")) + "\n";
+      setOut(text);
+    }
+  }
 }
 
 function Rewrite({ t, setMsg }: { t: Json; setMsg: (m: Msg) => void }) {
@@ -35,31 +68,7 @@ function Rewrite({ t, setMsg }: { t: Json; setMsg: (m: Msg) => void }) {
     const ids = [...(e.target as HTMLFormElement).querySelectorAll<HTMLInputElement>("input[name=claim]:checked")].map((x) => x.value);
     if (!ids.length) return setMsg(["Select one or more claims to rewrite.", true]);
     setBusy(true);
-    let text = "";
-    setOut(text);
-    const r = await fetch("/api/prove", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ repo: t.stack.repo, branch: t.branch, worktree: t.worktree, rewrite: ids }),
-    });
-    if (!r.ok || !r.body) {
-      setOut((await r.json()).error);
-      return setBusy(false);
-    }
-    const reader = r.body.pipeThrough(new TextDecoderStream()).getReader();
-    let buf = "";
-    for (;;) {
-      const { value, done } = await reader.read();
-      if (done) break;
-      buf += value;
-      let i;
-      while ((i = buf.indexOf("\n")) >= 0) {
-        const m = JSON.parse(buf.slice(0, i));
-        buf = buf.slice(i + 1);
-        text += (m.log ?? m.error ?? (m.result ? (m.result.pass ? "PASS" : "FAIL") + "\n" + m.result.table : "")) + "\n";
-        setOut(text);
-      }
-    }
+    await streamRewrite(t, ids, setOut);
     setBusy(false);
   };
   return html`<section class="panel">
@@ -78,16 +87,32 @@ function Rewrite({ t, setMsg }: { t: Json; setMsg: (m: Msg) => void }) {
   </section>`;
 }
 
-function ClaimRow({ c, r }: { c: Json; r?: Json }) {
+function ClaimRow({ c, r, t, reload }: { c: Json; r?: Json; t: Json; reload: () => void }) {
   const status = r?.status ?? "waiting";
-  return html`<details class="ev claim"><summary style="grid-template-columns: 56px 90px 1fr">
-      <b class="mono">${c.id}</b><${Chip} s=${status} label=${r ? undefined : "Not run"} /><span>${c.text}${r?.reasons.length ? html`<span class="note FAIL">${[...r.reasons, ...(r.error ? [r.error] : [])].join(", ")}</span>` : null}</span></summary>
+  const failed = status === "FAIL";
+  const [busy, setBusy] = useState(false);
+  const [out, setOut] = useState<string | null>(null);
+  const error = typeof r?.error === "string" ? r.error : r?.error?.message;
+  const reasonText = [...(r?.reasons ?? []), ...(error ? [error] : [])].join(", ").replace(/\u001b\[[0-9;]*m/g, "");
+  const videos: string[] = r?.videos ?? [];
+  const traces: string[] = r?.traces ?? [];
+  const rewrite = async () => {
+    setBusy(true);
+    await streamRewrite(t, [c.id], setOut);
+    setBusy(false);
+    reload();
+  };
+  return html`<details class="ev claim" id=${"claim-" + c.id}><summary style="grid-template-columns: 56px 90px 1fr auto">
+      <b class="mono">${c.id}</b><${Chip} s=${status} label=${r ? undefined : "Not run"} /><span>${c.text}${reasonText ? html`<span class="note FAIL">${reasonText}</span>` : null}</span>
+      ${failed ? html`<button disabled=${busy} onClick=${rewrite}>Rewrite this test</button>` : null}</summary>
     <div style="padding: 4px 4px 12px">
-      ${(r?.videos ?? []).map((v: string) => html`<video controls preload="metadata" src=${file(v)}></video>`)}
-      ${(r?.traces ?? []).map(
+      ${videos.length ? html`<p><a href=${file(videos.at(-1)!)} target="_blank">Open video</a>${traces.length ? html` <span class="muted">· open the trace with</span> <code>npx playwright show-trace ${traces.at(-1)}</code>` : null}</p>` : null}
+      ${videos.map((v: string) => html`<video controls preload="metadata" src=${file(v)}></video>`)}
+      ${traces.map(
         (tr: string) => html`<p><a href=${file(tr)} download>Download trace.zip</a> <span class="muted">· open with</span> <code>npx playwright show-trace ${tr}</code></p>`,
       )}
-      ${r?.videos.length || r?.traces.length ? null : html`<p class="muted">No video or trace for this claim.</p>`}
+      ${videos.length || traces.length ? null : html`<p class="muted">No video or trace for this claim.</p>`}
+      ${out === null ? null : html`<pre class="wrap" aria-label="Rewrite output">${out}</pre>`}
     </div></details>`;
 }
 
@@ -181,7 +206,7 @@ export function TaskView({ d, id, tab }: { d: Data; id: string; tab: string }) {
       ${t.writer_end ? html`<p class="muted">Test writer ended: <span class=${t.writer_end.startsWith("success") ? "PASS" : "FAIL"}>${t.writer_end}</span></p>` : null}
     </section>
     <h2>Claims</h2>
-    ${t.claims.map((c: Json) => html`<${ClaimRow} c=${c} r=${rows.find((x) => x.id === c.id)} />`)}
+    ${t.claims.map((c: Json) => html`<${ClaimRow} key=${c.id} c=${c} r=${rows.find((x) => x.id === c.id)} t=${t} reload=${load} />`)}
     <details><summary>Proof tests (${t.specs.length})</summary>
       ${t.specs.map((s: Json) => html`<h3 class="mono">${s.name}</h3><pre>${s.text}</pre>`)}</details>
     <details><summary>Technical details</summary>
@@ -206,11 +231,18 @@ export function TaskView({ d, id, tab }: { d: Data; id: string; tab: string }) {
     ${writer ? html`<p><a href=${file(writer)} target="_blank">Test writer log</a></p>` : null}
     <p><a href=${"#/logs/" + t.id}>All logs of this task</a>${grafana ? html` · <a href=${grafana.replace(/\/$/, "") + "/d/awb/awb?var-task=" + encodeURIComponent(t.id)} target="_blank">Open in Grafana</a>` : null}</p>`;
 
+  const goToClaim = (e: Event) => {
+    e.preventDefault();
+    location.hash = "#/task/" + id + "/overview";
+    setTimeout(() => document.getElementById("claim-" + failedIds[0])?.scrollIntoView(), 50);
+  };
+
   return html`<${Page} crumbs=${[["Tasks", "#/tasks"], [t.title]]} title=${html`${t.title} <${Chip} s=${t.status} />`}
-      actions=${t.status === "failed" ? html`<${Buttons} t=${t} setMsg=${setMsg} reload=${load} />` : null}>
+      actions=${t.status === "failed" ? html`<${DropTask} t=${t} setMsg=${setMsg} />` : null}>
     ${t.status === "failed" && t.fail_reason
       ? html`<div class="callout" role="alert"><b>${t.fail_reason}</b>
-          <span class="note">${failedIds.length ? "Failed claims: " + failedIds.join(", ") + ". " : ""}${envError ? "The same error happens on the base commit, so the environment is the likely cause: " + envError + ". Fix the environment, then retry the task." : "Retry the task, or rewrite the proof tests in Verification."}</span></div>`
+          <span class="note">${failedIds.length ? html`Failed claims: <a href=${"#claim-" + failedIds[0]} onClick=${goToClaim}>${failedIds.join(", ")}</a>. ` : ""}${envError ? "The same error happens on the base commit, so the environment is the likely cause: " + envError + ". Fix the environment, then retry the task." : "Retry the task, or rewrite the proof tests in Verification."}</span>
+          <p><${RetryTask} t=${t} setMsg=${setMsg} reload=${load} /></p></div>`
       : null}
     ${msg[0] ? html`<p class=${msg[1] ? "FAIL" : "muted"} role="status">${msg[0]}</p>` : null}
     <${Stats}>

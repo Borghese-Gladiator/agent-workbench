@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { basenameOf, needsShell, openCommand } from "../src/platform.ts";
+import { basenameOf, containsPath, homeDir, needsShell, openCommand, samePath, toPosix, toRulePath, withinPath } from "../src/paths.ts";
 import { notifyCommand } from "../src/notify.ts";
 import { PLAYWRIGHT } from "../src/process.ts";
 
@@ -35,6 +35,57 @@ test("notifyCommand on win32 sends the title and body in the environment, so a q
 
 test("AWB_NOTIFY_CMD wins on every platform", () => {
   assert.deepEqual(notifyCommand("t", "b", "/my/cmd", "win32"), { cmd: "/my/cmd", args: ["t", "b"] });
+});
+
+test("homeDir is the home folder of the user", () => {
+  assert.ok(homeDir().length > 0);
+});
+
+for (const [platform, a, b, want] of [
+  ["win32", "C:\\Users\\Me\\.awb", "c:\\users\\me\\.AWB", true],
+  ["win32", "C:\\a", "C:\\b", false],
+  ["darwin", "/Users/me/.awb", "/Users/ME/.awb", false],
+  ["darwin", "/Users/me/.awb", "/Users/me/.awb", true],
+] as const) {
+  test(`samePath ${platform} ${a} ${b}`, () => assert.equal(samePath(a, b, platform), want));
+}
+
+test("containsPath is true for a file below the folder, and false for the folder or a sibling", () => {
+  assert.equal(containsPath("/a/b", "/a/b/c.txt"), true);
+  assert.equal(containsPath("/a/b", "/a/b/c/d.txt"), true);
+  assert.equal(containsPath("/a/b", "/a/b"), false);
+  assert.equal(containsPath("/a/b", "/a/bc/d.txt"), false);
+  assert.equal(containsPath("/a/b", "/a/c/d.txt"), false);
+});
+
+test("withinPath is true for the folder itself and for a file below it", () => {
+  assert.equal(withinPath("/h/Klaviyo/Repos", "/h/Klaviyo/Repos"), true);
+  assert.equal(withinPath("/h/Klaviyo/Repos", "/h/Klaviyo/Repos/app/src"), true);
+  assert.equal(withinPath("/h/Klaviyo/Repos", "/h/Klaviyo/Reposx"), false);
+});
+
+test("toRulePath writes Windows drive paths the way Claude permission rules match them", () => {
+  assert.equal(toRulePath("C:\\Users\\me\\.awb", "win32"), "/c/Users/me/.awb");
+  assert.equal(toRulePath("/Users/me/.awb", "darwin"), "/Users/me/.awb");
+});
+
+test("toPosix turns every backslash into a slash", () => {
+  assert.equal(toPosix("C:\\a\\b\\c.ts"), "C:/a/b/c.ts");
+  assert.equal(toPosix("a/b/c.ts"), "a/b/c.ts");
+});
+
+test("no file outside paths.ts reads process.platform or os.homedir", () => {
+  const files = execFileSync("git", ["ls-files", "packages/*/src/*.ts", "packages/*/test/*.ts", "e2e/*.ts"], { encoding: "utf8" })
+    .split("\n")
+    .filter(Boolean)
+    .filter((f) => f !== "packages/daemon/src/paths.ts" && f !== "packages/daemon/test/paths.test.ts");
+  const platform = "process" + ".platform";
+  const home = "homedir" + "(";
+  const bad = files.flatMap((f) => {
+    const lines = readFileSync(f, "utf8").split("\n");
+    return lines.flatMap((l, i) => (l.includes(platform) || l.includes(home) ? [`${f}:${i + 1}`] : []));
+  });
+  assert.deepEqual(bad, []);
 });
 
 test("every spawn, spawnSync, execFile and execFileSync call in src passes windowsHide, unless it shares the terminal", () => {
