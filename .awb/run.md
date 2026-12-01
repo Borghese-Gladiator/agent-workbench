@@ -23,3 +23,8 @@ ready: /health
 ```sh
 node --test --disable-warning=ExperimentalWarning --test-reporter=junit --test-reporter-destination={report} {tests}
 ```
+
+## checks
+```sh
+npx tsc --noEmit
+```

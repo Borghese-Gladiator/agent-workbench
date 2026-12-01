@@ -27,6 +27,11 @@ export function parseSetup(text: string): string | null {
   return sectionCommand(text, "setup");
 }
 
+export function parseChecks(text: string): string[] {
+  const block = sectionCommand(text, "checks");
+  return block ? block.split("\n").map((l) => l.trim()).filter((l) => l && !l.startsWith("#")) : [];
+}
+
 export function parseTest(text: string): string {
   const cmd = sectionCommand(text, "test");
   if (!cmd) throw new Error("run.md has no '## test' section with a ```sh block");

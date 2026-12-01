@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { parseSeed, parseSetup, parseRunMd, parseTest, fillTest, fill, findRunFile, readRunFile, runFilePath, envFilePath } from "../src/run-md.ts";
+import { parseSeed, parseSetup, parseChecks, parseRunMd, parseTest, fillTest, fill, findRunFile, readRunFile, runFilePath, envFilePath } from "../src/run-md.ts";
 
 const vite = `# Run
 
@@ -45,6 +45,12 @@ for (const [name, text] of [
 test("the setup section gives its command, and no section gives null", () => {
   assert.equal(parseSetup("## setup\n```sh\nnpm ci\n```\n\n## start\nurl: http://x\n"), "npm ci");
   assert.equal(parseSetup("## start\nurl: http://x\n"), null);
+});
+
+test("parseChecks gives one command for each line of the ## checks block", () => {
+  const text = "## checks\n```sh\nyarn lint {files}\n# a comment\n\nyarn check-types {files}\n```\n\n## start\nurl: http://x\n";
+  assert.deepEqual(parseChecks(text), ["yarn lint {files}", "yarn check-types {files}"]);
+  assert.deepEqual(parseChecks("## start\nurl: http://x\n"), []);
 });
 
 test("parses the test command and fills the files and the report path", () => {

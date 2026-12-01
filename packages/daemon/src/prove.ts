@@ -2,8 +2,8 @@ import { execFileSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { runGate, claimTable, claimSpecs, junitReport, type Carried, type Claim, type GateResult, type Report, type ReportSpec } from "./gate.ts";
-import { parseRunMd, parseSeed, parseTest, fillTest } from "./run-md.ts";
+import { runGate, claimTable, claimSpecs, junitReport, type Carried, type Claim, type GateResult, type Report, type ReportSpec, type ReportSuite } from "./gate.ts";
+import { parseRunMd, parseSeed, parseTest, fillTest, type RunMd, type Seed } from "./run-md.ts";
 import type { Task } from "./stacks.ts";
 import { PLAYWRIGHT, git, run, startApp } from "./process.ts";
 import { seedCache, seedCopy } from "./seed.ts";
@@ -28,15 +28,15 @@ ${task.claims.map((c) => `- ${c.id}: ${c.text}`).join("\n")}
 ${shots.length ? `These claims need a dark-mode screenshot at 1440px, in proof/screens/<claim id>.png: ${shots.map((c) => c.id).join(", ")}.\n` : ""}`;
 }
 
-export function proofConfig(url: string): string {
+export function proofConfig(url: string, outputDir = "proof/results", outputFile = "proof/report.json"): string {
   return `import { defineConfig } from "@playwright/test";
 export default defineConfig({
   testDir: "proof-tests",
   testMatch: "**/*.spec.@(ts|js)",
-  outputDir: "proof/results",
+  outputDir: ${JSON.stringify(outputDir)},
   timeout: 60_000,
-  reporter: [["list"], ["json", { outputFile: "proof/report.json" }]],
-  use: { baseURL: ${JSON.stringify(url)}, video: "on", trace: "on" },
+  reporter: [["list"], ["json", { outputFile: ${JSON.stringify(outputFile)} }]],
+  use: { baseURL: ${JSON.stringify(url)}, video: "on", trace: "on", screenshot: "on" },
 });
 `;
 }
@@ -108,6 +108,48 @@ async function runBaseTests(task: Task, folder: string, worktree: string, testCm
   } finally {
     git(worktree, "switch", "-q", ...(branch === "HEAD" ? ["--detach", head] : [branch]));
   }
+}
+
+async function runBaseBrowser(task: Task, folder: string, worktree: string, runMd: RunMd, deps: ProveDeps, seed?: Seed): Promise<void> {
+  const sha = mergeBase(worktree, task.base);
+  if (!sha) return deps.log(`base screenshots skipped: no merge base with ${task.base ?? "(no base)"}`);
+  if (git(worktree, "status", "--porcelain") !== "") return deps.log("base screenshots skipped: the worktree has uncommitted changes");
+  const head = git(worktree, "rev-parse", "HEAD");
+  const branch = git(worktree, "rev-parse", "--abbrev-ref", "HEAD");
+  git(worktree, "switch", "-q", "--detach", sha);
+  let app: { url: string; stop: () => void } | null = null;
+  try {
+    if (seed && !deps.seedDir) throw new Error("run.md has a '## seed' section, but no seed folder is set");
+    const seedPath = seed ? seedCopy(await seedCache(seed, worktree, deps.seedDir!, join(folder, "proof"), deps.log)) : undefined;
+    app = await startApp(runMd, worktree, deps.log, seedPath);
+    writeFileSync(join(folder, "base-playwright.config.ts"), proofConfig(app.url, "proof/base-results", "proof/base-report.json"));
+    deps.log("base run: playwright test, for the before screenshots");
+    const pw = await run(process.execPath, [PLAYWRIGHT, "test", "--config", "base-playwright.config.ts"], folder, "", 0, deps.signal);
+    writeFileSync(join(folder, "proof", "base-run.log"), pw.out);
+  } finally {
+    app?.stop();
+    git(worktree, "switch", "-q", ...(branch === "HEAD" ? ["--detach", head] : [branch]));
+  }
+}
+
+function shotsFromReport(report: Report, claims: Claim[]): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const c of claims) {
+    const spec = specsOfReport(report).find((s) => new RegExp(`^${c.id}\\b`).test(s.title));
+    const shot = spec?.tests.flatMap((t) => t.results).flatMap((r) => r.attachments).find((a) => a.name === "screenshot" && a.path);
+    if (shot?.path) out[c.id] = shot.path;
+  }
+  return out;
+}
+
+function specsOfReport(report: Report): ReportSpec[] {
+  const out: ReportSpec[] = [];
+  const walk = (s: ReportSuite) => {
+    out.push(...(s.specs ?? []));
+    (s.suites ?? []).forEach(walk);
+  };
+  report.suites.forEach(walk);
+  return out;
 }
 
 const baseReportsOf = (folder: string, claims: Claim[]): Record<string, Report> => {
@@ -211,6 +253,21 @@ export async function prove(task: Task, worktree: string, runMdText: string, dep
       for (const k of carried) await runRepoTests(folder, worktree, testCmd, deps.log, k.folder, `carried-${k.label}`, deps.signal);
     }
     deps.signal?.throwIfAborted();
+
+    if (app && runMd && existsSync(join(proof, "report.json"))) {
+      const headReport: Report = JSON.parse(readFileSync(join(proof, "report.json"), "utf8"));
+      const headShots = shotsFromReport(headReport, browserClaims);
+      const shots: Record<string, { base?: string; head?: string }> = Object.fromEntries(Object.entries(headShots).map(([id, path]) => [id, { head: path }]));
+      if (Object.keys(headShots).length) {
+        app.stop();
+        await runBaseBrowser(task, folder, worktree, runMd, deps, seed ?? undefined);
+        const baseFile = join(proof, "base-report.json");
+        if (existsSync(baseFile)) {
+          for (const [id, path] of Object.entries(shotsFromReport(JSON.parse(readFileSync(baseFile, "utf8")), browserClaims))) shots[id] = { ...shots[id], base: path };
+        }
+      }
+      writeFileSync(join(proof, "shots.json"), JSON.stringify(shots));
+    }
 
     const gate = gateFromDisk(task.claims, folder, worktree);
     writeFileSync(join(proof, "gate.json"), JSON.stringify(gate, null, 2));
