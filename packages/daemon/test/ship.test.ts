@@ -23,48 +23,30 @@ const body = (videoUrls: Record<string, string[]>) =>
     title: "Add a scoreboard",
     context: "Players cannot see who leads over many games.",
     description: "Adds a session scoreboard to the page.",
-    commits: ["abc123 feat: scoreboard"],
+    changes: "- `board.ts`: add the scoreboard",
     claims,
     gate,
     videoUrls,
-    start: "npx vite --port {port}",
-    tests: "`playwright test`",
-    folder: "/h/tasks/t1",
+        tests: "`playwright test`",
     specs: [{ name: "c1.spec.ts", text: "test('C1: x', () => {});\n" }],
   });
 
-test("PR body: a row and a video link for each claim, the run facts and the specs", () => {
+test("PR body: the Test Plan table has a feature row and a video link, with no claim id and no result", () => {
   const b = body({ C1: ["https://gh/c1.webm"], C2: ["https://gh/c2.webm"] });
-  assert.match(b, /\| C1 \| Shows \\\| X wins \| PASS \| \[video\]\(https:\/\/gh\/c1\.webm\) \|/);
-  assert.match(b, /\| C2 \| Counts draws \| PASS \| \[video\]\(https:\/\/gh\/c2\.webm\) \|/);
-  assert.match(b, /Commit: `3f9c2a1abcdef`/);
-  assert.match(b, /Start: `npx vite --port \{port\}`/);
+  assert.match(b, /## Test Plan\n\n\| Feature \| Video \|\n\| --- \| --- \|\n\| Shows \\\| X wins \| \[video\]\(https:\/\/gh\/c1\.webm\) \|\n\| Counts draws \| \[video\]\(https:\/\/gh\/c2\.webm\) \|\n\nTests: `playwright test`\n/);
+  assert.doesNotMatch(b, /\| C1 \||PASS|Result|Features:/);
   assert.match(b, /<summary><h4>Test Code<\/h4><\/summary>\n\n1 proof test files[\s\S]*#### c1\.spec\.ts[\s\S]*C1: x[\s\S]*<\/details>/);
   assert.match(b, /Generated with \[Claude Code\]/);
 });
 
-test("PR body: Context and Description come first, then the Changes list", () => {
+test("PR body: Context, PR Description and Changes come first, in that order", () => {
   const b = body({});
-  assert.match(b, /^## Context\n\nPlayers cannot see who leads over many games\.\n\n## Description\n\nAdds a session scoreboard to the page\.\n\n#### Changes\n\n- abc123 feat: scoreboard\n/);
+  assert.match(b, /^## Context\n\nPlayers cannot see who leads over many games\.\n\n## PR Description\n\nAdds a session scoreboard to the page\.\n\n#### Changes\n\n- `board\.ts`: add the scoreboard\n\n## Test Plan/);
 });
 
-test("PR body: no commits, no Changes heading", () => {
-  const b = prBody({ title: "t", context: "c", description: "d", commits: [], claims, gate, videoUrls: {}, start: "s", tests: "x", folder: "/f", specs: [] });
-  assert.doesNotMatch(b, /#### Changes/);
-});
-
-test("PR body: the Features summary shows the result and the commit", () => {
+test("PR body: no How it was run block, and no local path", () => {
   const b = body({});
-  assert.match(b, /<summary><h4>Features: 2\/2 claims PASS at 3f9c2a1<\/h4><\/summary>\n\n\| Claim \| Sentence \| Result \| Video \|/);
-});
-
-test("PR body: the Test Plan lists the videos and the test command", () => {
-  const b = body({ C1: ["https://gh/c1.webm"], C2: ["https://gh/c2.webm"] });
-  assert.match(b, /## Test Plan\n\n- C1: \[video\]\(https:\/\/gh\/c1\.webm\)\n- C2: \[video\]\(https:\/\/gh\/c2\.webm\)\n\nTests: `playwright test`\n/);
-});
-
-test("PR body: the run facts are in a closed details block", () => {
-  assert.match(body({}), /<details>\n<summary><h4>How it was run<\/h4><\/summary>\n\n- Start:[\s\S]*cookies\.\n\n<\/details>/);
+  assert.doesNotMatch(b, /How it was run|\/h\/tasks/);
 });
 
 test("PR body: no Not proven section, and no Not tested line when every claim has a video", () => {
@@ -75,12 +57,12 @@ test("PR body: no Not proven section, and no Not tested line when every claim ha
 
 test("PR body: Test Code Output shows only when the author gives output", () => {
   assert.doesNotMatch(body({}), /Test Code Output/);
-  const b = prBody({ title: "t", context: "c", description: "d", output: "ok 12 rows on prod\n", commits: [], claims, gate, videoUrls: {}, start: "s", tests: "x", folder: "/f", specs: [] });
+  const b = prBody({ title: "t", context: "c", description: "d", output: "ok 12 rows on prod\n", changes: "- `a.ts`", claims, gate, videoUrls: {}, tests: "x", specs: [] });
   assert.match(b, /<summary><h4>Test Code Output<\/h4><\/summary>\n\n````\nok 12 rows on prod\n````/);
 });
 
 const withStack = (stack: { title: string; pr: number | null; current: boolean }[]) =>
-  prBody({ title: "t", context: "c", description: "d", commits: [], claims, gate, videoUrls: {}, start: "s", tests: "x", folder: "/f", specs: [], stack });
+  prBody({ title: "t", context: "c", description: "d", changes: "- `a.ts`", claims, gate, videoUrls: {}, tests: "x", specs: [], stack });
 
 test("PR body: a stack of more than one task shows the merge order, open", () => {
   const b = withStack([
@@ -90,7 +72,7 @@ test("PR body: a stack of more than one task shows the merge order, open", () =>
   ]);
   assert.match(b, /<details open><summary><b>PR Merge Order<\/b><\/summary>/);
   assert.match(b, /\| 1 \| #11 \| Base \\\| layout \|\n\| 2 \| #12 \(this PR\) \| Carousel \|\n\| 3 \| not shipped \| Completed state \|/);
-  assert.ok(b.indexOf("PR Merge Order") < b.indexOf("Features:"));
+  assert.ok(b.indexOf("PR Merge Order") < b.indexOf("Test Plan"));
 });
 
 test("PR body: one task, no merge order", () => {
@@ -100,7 +82,7 @@ test("PR body: one task, no merge order", () => {
 
 test("PR body: a claim with no uploaded video is listed in the Not tested line", () => {
   const b = body({ C1: ["https://gh/c1.webm"] });
-  assert.match(b, /\| C2 \| Counts draws \| PASS \| none \|/);
+  assert.match(b, /\| Counts draws \| none \|/);
   assert.match(b, /Not tested: C2 has no video\./);
 });
 
@@ -184,16 +166,14 @@ test("removeTests deletes only the specs that name a listed claim, and never the
 test("PR body: a test claim shows repo test, and no video is missing for it", () => {
   const b = prBody({
     title: "Engine", context: "c", description: "d",
-    commits: [],
+    changes: "- `a.ts`",
     claims: [{ id: "C1", text: "replans", proof: "test" }],
     gate: { ...gate, rows: [{ id: "C1", tests: 1, status: "PASS", reasons: [], videos: [], traces: [] }] },
     videoUrls: {},
-    start: "none (repo tests only)",
     tests: "`npm test`",
-    folder: "/h/tasks/t1",
     specs: [],
   });
-  assert.match(b, /\| C1 \| replans \| PASS \| repo test \|/);
+  assert.match(b, /\| replans \| repo test \|/);
   assert.doesNotMatch(b, /Not tested/);
 });
 

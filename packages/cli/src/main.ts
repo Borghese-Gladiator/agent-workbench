@@ -9,6 +9,7 @@ import { doctor } from "./doctor.ts";
 import { wtCmd } from "./wt.ts";
 import { loggingCmd } from "./logging.ts";
 import { helpFor, helpIndex } from "./help.ts";
+import { runLine, stackSetLines } from "./lines.ts";
 import { logText, type LogLine } from "../../daemon/src/log.ts";
 
 const args = process.argv.slice(2);
@@ -98,7 +99,7 @@ switch (cmd) {
     process.exitCode = await proveCmd(rest.includes("--json"), flag("--rewrite")?.split(",").filter(Boolean) ?? [], rest.includes("--all"));
     break;
   case "ship":
-    process.exitCode = await shipCmd(rest.includes("--json"), rest.includes("--output") ? rest[rest.indexOf("--output") + 1] : undefined);
+    process.exitCode = await shipCmd(rest.includes("--json"), rest.includes("--output") ? rest[rest.indexOf("--output") + 1] : undefined, rest.includes("--changes") ? rest[rest.indexOf("--changes") + 1] : undefined);
     break;
   case "run":
     process.exitCode = rest.includes("--all-stopped")
@@ -240,11 +241,7 @@ async function stackSet(json: boolean): Promise<number> {
     const base = input.base ?? (many ? git.branch : defaultBranch(git.worktree));
     const r = await api(d, "/api/stacks", { ...input, repo: git.repo, branch: git.branch, base });
     if (json) console.log(JSON.stringify(r, null, 2));
-    else {
-      console.log(`stack ${r.stack.id} version ${r.stack.version}`);
-      for (const t of r.stack.tasks) console.log(`  task ${t.id}  ${t.status}  ${t.branch}  ${t.title} (${t.claims.length} claims)`);
-      for (const k of ["added", "removed", "changed", "moved"]) if (r.changes[k].length) console.log(`  ${k}: ${r.changes[k].join(", ")}`);
-    }
+    else for (const line of stackSetLines(r)) console.log(line);
     return 0;
   } catch (err) {
     console.error(`awb: ${(err as Error).message}`);
@@ -316,19 +313,22 @@ async function streamNdjson(path: string, body: object, onResult: (r: any) => nu
   return code;
 }
 
-async function shipCmd(json: boolean, outputFile?: string): Promise<number> {
+async function shipCmd(json: boolean, outputFile?: string, changesFile?: string): Promise<number> {
   const git = here();
   if (!git) return 1;
-  let output: string | undefined;
-  if (outputFile !== undefined) {
+  const read = (flag: string, file?: string) => {
+    if (file === undefined) return undefined;
     try {
-      output = readFileSync(outputFile, "utf8");
+      return readFileSync(file, "utf8");
     } catch {
-      console.error(`awb: cannot read --output ${outputFile}`);
-      return 1;
+      console.error(`awb: cannot read ${flag} ${file}`);
+      return null;
     }
-  }
-  return streamNdjson("/api/ship", { ...git, output }, (r) => {
+  };
+  const output = read("--output", outputFile);
+  const changes = read("--changes", changesFile);
+  if (output === null || changes === null) return 1;
+  return streamNdjson("/api/ship", { ...git, output, changes }, (r) => {
     if (json) console.log(JSON.stringify(r, null, 2));
     else console.log(`${r.table}\nDraft PR: ${r.url}`);
     return 0;
@@ -336,8 +336,7 @@ async function shipCmd(json: boolean, outputFile?: string): Promise<number> {
 }
 
 function printRun(r: any, json: boolean) {
-  if (json) console.log(JSON.stringify(r, null, 2));
-  else console.log(`run ${r.id} on stack ${r.stackId}: ${r.state}${r.current ? `, task ${r.current}` : ""}${r.reason ? ` (${r.reason})` : ""}`);
+  console.log(json ? JSON.stringify(r, null, 2) : runLine(r));
 }
 
 async function waitRun(d: Awaited<ReturnType<typeof ensureDaemon>>, r: any): Promise<any> {

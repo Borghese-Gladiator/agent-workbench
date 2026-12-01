@@ -213,7 +213,12 @@ test("Stacks shows the state and the USD of each task, and the stack cost", asyn
   await expect(row(page, "Broken").locator("td.num")).toHaveText("");
   await expect(row(page, "Footer")).toContainText("failed");
   await expect(row(page, "Broken")).toContainText("blocked");
-  await expect(page.getByText(/^Stack cost/)).toContainText("USD");
+  const many = page.locator("section.panel").filter({ hasText: "Scoreboard" });
+  await expect(many.getByText(/^Stack cost/)).toContainText("USD");
+  await expect(many.getByRole("progressbar")).toHaveCount(1);
+  const single = page.locator("section.panel").filter({ hasText: "Seed waiting task" });
+  await expect(single.getByText(/^Stack cost/)).toHaveCount(0);
+  await expect(single.getByRole("progressbar")).toHaveCount(0);
   await shot(page, "3-stacks");
 });
 
@@ -233,6 +238,21 @@ test("Runs shows the stopped run, and the quiet and lost sessions", async ({ pag
   await page.getByRole("group", { name: "Session state" }).getByRole("button", { name: /^Lost/ }).click();
   await expect(row(page, "quiet-branch")).toHaveCount(0);
   await shot(page, "4-runs");
+});
+
+test("Show the calls filters a session to one repeated command, says so, and Clear resets it", async ({ page }) => {
+  const call = (i: number, command: string) => ({ id: i, at: new Date(Date.UTC(2026, 0, 1, 0, 0, i)).toISOString(), hook: "PreToolUse", tool_name: "Bash", payload: JSON.stringify({ tool_use_id: "t" + i, tool_input: { command } }) });
+  const events = [...[1, 2, 3, 4, 5].map((i) => call(i, "pwd")), call(6, "ls"), call(7, "date")];
+  await page.route("**/api/sessions/s-repeat/events", (route) => route.fulfill({ json: events }));
+  await page.goto("/#/session/s-repeat");
+  await expect(page.getByRole("alert")).toContainText("Same command ran 5 times");
+  await expect(page.getByRole("row")).toHaveCount(8);
+  await page.getByRole("button", { name: "Show the 5 calls" }).click();
+  await expect(page.getByRole("row")).toHaveCount(6);
+  await expect(page.getByText("Showing 5 of 7 calls")).toBeVisible();
+  await page.getByRole("button", { name: "Clear" }).click();
+  await expect(page.getByRole("row")).toHaveCount(8);
+  await expect(page.getByText("Showing 5 of 7 calls")).toHaveCount(0);
 });
 
 test("Reviews groups the open PR, and links to its changes", async ({ page }) => {

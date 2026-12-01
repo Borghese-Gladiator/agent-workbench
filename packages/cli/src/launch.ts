@@ -9,9 +9,9 @@ import { HOOK_EVENTS } from "./hook-send.ts";
 export { toRulePath };
 
 export const DEFAULT_PLAYBOOK = fileURLToPath(new URL("../playbook.md", import.meta.url));
-export const SKILLS_DIR = fileURLToPath(new URL("../skills", import.meta.url));
+export const SKILLS_DIR = fileURLToPath(new URL("../../../skills/feat", import.meta.url));
 export const HOOK_SCRIPT = fileURLToPath(new URL("./hook-send.ts", import.meta.url));
-export const PLUGIN_DIR = fileURLToPath(new URL("../plugin", import.meta.url));
+export const PLUGIN_DIR = fileURLToPath(new URL("../../..", import.meta.url));
 
 export const hookCommand = (node = process.execPath, script = HOOK_SCRIPT) => [node, "--disable-warning=ExperimentalWarning", script].map(quote).join(" ");
 

@@ -46,9 +46,11 @@ You work inside Agent Workbench (`awb`). The workbench tracks this session and p
 7. Run `awb prove`. A separate session writes the proof tests from the claims and the running app. Then the gate runs them. The command prints a claim table, and a line with how the test writer ended, its cost and its time limit. The proof can take a long time, so run `awb prove` in the background and wait for it. If the command stops before it prints the claim table, run `awb prove` again. The second command waits for the running proof and prints its result.
 8. If a claim fails, fix the code, commit, and run `awb prove` again. Do not edit the proof tests. They are not yours, and the gate refuses a test that changed during a run.
    If the video and the trace (or for a test claim, `proof/test.log` in the task folder) show that the test itself is wrong (it checks something that the claim does not say), run `awb prove --rewrite C1` (a comma list of claim ids). This deletes those tests, and the test writer writes them again. Do not use it to get past a real bug in your code.
-9. When every claim passes, run `awb ship`. It runs the gate again, pushes the branch, uploads the videos and opens a draft PR. Report the PR URL and the claim table.
+9. When every claim passes, write a changes file outside the repo, for example in the scratchpad. It has one bullet for each changed file, with a short note of 10 words or less. Use a sub bullet only when one note is not enough. Then run `awb ship --changes <file>`. `awb ship` runs the gate again, pushes the branch, uploads the videos and opens a draft PR. Report the PR URL and the claim table.
 
 ## For a big feature
+
+One task is the default. Use a stack only when the feature needs more than one task.
 
 One session has a limit. If the feature needs more than about one session of work, or more than about 6 claims, split it into a stack of tasks. Each task must stand alone: it has its own claims, and its PR makes sense on top of the tasks below it.
 
@@ -61,7 +63,7 @@ One session has a limit. If the feature needs more than about one session of wor
    ```
 3. Make sure that the run file exists (step 4 of the feature request), and push the current branch. The first task starts from the current branch, and the PR of the first task targets it.
 4. Run `awb run --wait`. A fresh session does each task in its own worktree. Each task branches from the task below, so the PRs stack. The command returns when the run is `done` or `stopped`. Each task can take 30 minutes or more, so run it in the background. Do not write your own wait loop: a stopped stack keeps its later tasks `waiting`.
-5. If a task fails, the stack stops. Run `awb show <task id>` to read the reason. To try again, run `awb retry <task id> --wait`.
+5. If a task fails, the stack stops. Run `awb show <task id>` to read the reason. To try again, run `awb retry <task id> --wait`. A daemon restart starts a stopped run again by itself. Set `AWB_AUTORESUME=0` to turn that off.
 
 ## Work in more than one repo
 
