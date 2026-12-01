@@ -8,6 +8,7 @@
 - Each item names its claims for the proof. A task is done when each claim passes.
 - Decisions that are already made are marked **Decided**. Do not ask about them again.
 - Items marked **Blocked by** wait for another item. Do the other item first.
+- A done item names its PR. PR 77 to PR 83 merged on 2026-11-30.
 
 ## Decided
 
@@ -18,140 +19,90 @@
 - All skills stay. One plugin, one top-level `skills/` folder.
 - The run file `<repo>.run.md` and the rules file `<repo>.md` stay as two files. The daemon reads the run file. The launcher adds the rules file to the playbook.
 - Windows support stays. Path code goes in one module.
-- Coverage-based claim skipping is not extended. See "Investigate coverage-based skipping".
+- Coverage-based claim skipping is removed. The skip never fired in 123 gate results. See `docs/coverage-skip-decision.md`. To bring it back, a real run must keep a claim and save more than 10% of the attempt.
 
 ## Order of work
 
-1. Remove the video upload and add screenshots (section "PR body and evidence").
-2. Put all path code in one module (section "Windows").
-3. One task is the default, then make a stack easy to run (section "Simplify").
-4. Run one real fix in each Klaviyo repo (section "Klaviyo repos").
-5. Investigate coverage-based skipping, then keep it or remove it (section "Simplify").
-6. The rest, in any order.
+1. Add `## checks` to the run files of app, fender and k-repo (section "Klaviyo repos").
+2. Run one real fix in each Klaviyo repo (section "Klaviyo repos").
+3. Run the Windows claims on a Windows machine (section "Windows").
+4. The rest, in any order.
 
 ## Proof run
 
-- [ ] **`awb prove` client stops after a body timeout.** A long proof run makes the client fail with `UND_ERR_BODY_TIMEOUT` and `TypeError: terminated`. The daemon keeps the run, and the gate result is in the log. The user sees a crash for a run that works. Make the client retry the wait, or make the daemon send keep-alive bytes. Claim for the proof: a run of more than 5 minutes ends with the gate result in the client output.
-- [ ] **The test writer times out under machine load.** At a load of about 47, the writer stopped after 30 minutes with a test for one claim of five. Make the timeout a setting. Keep the tests that the writer finished, so a retry writes only the missing claims. The setting belongs with "Optional limits for the test writer" in "Proof cost".
-- [ ] **Two `awb prove` runs overlap on one seed folder.** The log shows `ENOTEMPTY` on a seed folder after a second run started. Lock the seed folder for each task, or give each run its own folder.
-- [ ] **No gate for the dark screenshot.** `build-ui.md` section 6 asks for a dark screenshot at 1440px of each main screen. No code checks that the agent took it. Add a claim type or a gate step that fails when the file is missing.
-- [ ] **Proof does not show that a test fails on broken code.** A pass on the first run does not show that the test can fail. The base run shows that a test fails on the old code, but only for a new test. Add a mutation step: break the changed code on a copy, run the tests, and require a failure.
+- [ ] **Proof does not show that a test fails on broken code.** A pass on the first run does not show that the test can fail. The base run shows that a test fails on the old code, but only for a new test. Add a mutation step: break the changed code on a copy, run the tests, and require a failure. PR 78 skipped this item, because a browser claim needs the app at the base commit. PR 80 now starts the app at the base commit for the before screenshots. Try to reuse that run.
+- [x] **`awb prove` client stops after a body timeout.** The client retries a cut stream up to 4 times, and the daemon sends keep-alive bytes (`AWB_BEAT_MS`, 30 seconds). `awb ship` makes one try, because a replay could open a second PR. A run of 321 seconds ended with the gate result in the client output. PR 78.
+- [x] **The test writer times out under machine load.** `AWB_WRITER_TIMEOUT_MIN` sets the limit. A retry writes only the missing claims. PR 78.
+- [x] **Two `awb prove` runs overlap on one seed folder.** Each cache key has a lock file with a 10 minute stale limit. Two builds at the same time run the seed command once. PR 78.
+- [x] **No gate for the dark screenshot.** A claim with `screenshot: true` fails the gate with "no dark screenshot at 1440px" when `proof/screens/<id>.png` is missing. PR 78.
 
 ## PR body and evidence
 
 Goal: `awb ship` makes a PR like https://github.com/klaviyo/fender/pull/77123. The PR has a clear before and after screenshot, and a short checklist of relevant checks that show real usage.
 
-- [ ] **Remove the video upload to GitHub.** A reviewer must not download an MP4 for each claim. `uploadVideos` in `packages/daemon/src/ship.ts` makes a prerelease for each PR. Remove it. This also removes the old failure "ReleaseAsset.name already exists". Keep the video on disk in the task folder (`$AWB_HOME/tasks/<id>/proof/`). Claims for the proof:
-  - `awb ship` makes no `gh release` call.
-  - The PR body has no `.mp4` link.
-  - The video file of each claim still exists after `awb ship`.
-- [ ] **Watch a video in the UI for a PR and a claim.** The daemon serves the local video. The Task view and the PRs view play it in the page for each claim. The PR body has no link to the UI, because a reader cannot reach a local URL. Claim for the proof: a browser test opens the Task view of a shipped task and plays the video of one claim.
-- [ ] **Upload screenshots.** Each browser claim gives one image for the PR body. `awb ship` uploads the images with the same `gh` login that opens the draft PR. A simple way: push the images in one extra commit on a separate branch, and link them by commit SHA in the PR body. Do not put the images in the PR branch, because they would merge into a shared repo. Claim for the proof: the draft PR body shows the image to a reader who can open the PR.
-- [ ] **Before and after screenshots.** **Blocked by** "Upload screenshots". `prove` runs the base commit only to show that a test fails. For a UI claim, it must also capture a screenshot on the base commit and one on the head commit. Use the same viewport and the same steps. The PR body shows the two images side by side. Claim for the proof: a UI claim gives two images that differ, and a claim with no UI change gives none.
-- [ ] **A short Test Plan checklist.** Replace the table of claims and videos in `prBody`. Rules:
-  - One line for each real check. Each line names a file or a command and its result.
-  - `[x]` only when an automated step ran. `[ ]` for a step that needs a person, with the exact manual steps.
-  - Say that the new tests fail without the code change. The base run already proves this.
-  - Give the suite result with counts, for example "79 suites, 858 tests".
-  - The agent never ticks a box that no step checked, for example "tested on multiple browsers".
-- [ ] **Report the repo checks.** The playbook tells the agent to run lint, typecheck and unit tests. The gate does not check that they ran. Add a `## checks` section to the run file. The daemon runs each command for the changed packages, and puts each result in the checklist. For Fender: `check-types`, `lint`, `format`, `check-cycles`, `prune-package` and `yarn constraints`. The run-file parser must accept the new section.
-- [ ] **Add the ticket link and the reviewer notes.** The PR title and first line carry the Linear ticket (for example `PERS-3274`). The body has a short list of trade-offs: a new dependency, a new export, a package that gets a new transitive dependency. The body names the owners that must approve, for example `@klaviyo/pls` for a package export. The CodeRabbit risk score is not under our control.
+- [ ] **Before and after screenshots.** The code is in PR 80: `prove` runs the same tests on the merge base with a separate config, and writes `shots.json`. No run has proven it end to end. In the e2e run, the base image and the head image show the same page. Claim for the proof: a UI claim gives two images that differ, and a claim with no UI change gives none.
+- [ ] **Add `## checks` to the run files.** The parser and the runner are in PR 80, but `repos/app.run.md`, `repos/fender.run.md` and `repos/k-repo.run.md` have no `## checks` section. Add one for each repo, and copy it to `~/.awb/repos/`. For Fender: `check-types`, `lint`, `format`, `check-cycles`, `prune-package` and `yarn constraints`.
 - [ ] **Choose which PR template wins.** Today the `awb` body replaces the repo template and `/pr-draft`. PR 77123 keeps the Fender "Checklist for PR Authors". Choose one source for app, fender and k-repo. Tick only the true boxes.
-- [ ] **Test that a PR stays a draft.** `awb ship` opens a draft PR and never moves it out of draft. Add a test that fails if the code calls `gh pr ready`.
+- [x] **Remove the video upload to GitHub.** `uploadVideos` and every `gh release` call are gone. A test checks that `awb ship` makes no `gh release` call, that the body has no `.mp4` link, and that the video file stays on disk. PR 80.
+- [x] **Watch a video in the UI for a PR and a claim.** The Task view plays the video of a claim. Two browser tests check it. PR 80.
+- [x] **Upload screenshots.** `screenshotsCommit` writes a tree-only commit. The images go to `refs/heads/awb-shots-<pr>`, and the PR body links them by commit SHA. The PR branch does not carry the images. PR 80.
+- [x] **A short Test Plan checklist.** The table of claims and videos is replaced by a checklist: one line for each claim, the suite counts, the base run line, the checks, and an open reviewer line for a claim with no screenshot. PR 80.
+- [x] **Report the repo checks.** `parseChecks` reads the `## checks` section, `runChecks` runs each command with `{files}`, and a failed check refuses the ship. PR 80.
+- [x] **Add the ticket link and the reviewer notes.** `ticketOf` sets the PR title and first line. `tradeoffsOf` lists new dependencies and exports. `ownersOf` reads `.github/CODEOWNERS`. PR 80.
+- [x] **Test that a PR stays a draft.** A source test fails if `ship.ts` or `task-routes.ts` names `gh pr ready` or `--ready`. PR 80.
 
 ## Klaviyo repos (app, fender, k-repo)
 
-The database shows no merged task for these repos. App has 2 done and 3 failed tasks. Fender has 5 closed tasks. K-repo has no task.
+The database shows no merged task for these repos. App has 2 done and 3 failed tasks. Fender has 5 closed tasks. K-repo has no task. The shared run files are in `repos/` in this repo.
 
-- [ ] **A real run for each repo.** Pick one small fix for each repo. Run it with `awb:fix` or `awb:feat` to a draft PR. Record the result here. K-repo has no proof yet.
-- [ ] **Fender proof covers one package.** `fender-jest-proof.sh` is fixed to `client/app/personalization-orchestration`. PR 77123 changes `filter-builder`, `ascent-filter-builder` and the i18n files. Make the script take the package from the changed files, and run the jest config of that package.
-- [ ] **Fender browser proof.** Jest cannot make a screenshot. Add a browser path for Fender, with Storybook or the `assetSource` app. Playwright opens the screen and takes the before and after images. The test writer cannot read the source, so each run file needs a short note on how to reach each screen, for example "open a flow, add a trigger filter".
-- [ ] **Fender cross-package changes.** A new workspace dependency edits `.pnp.cjs`, `yarn.lock` and `tsconfig.json`. Add a step that runs `yarn constraints` and `turbo check-types` for the packages that depend on the changed one.
-- [ ] **Remove the local paths from the run files.** `app.run.md`, `fender.run.md` and `k-repo.run.md` contain `/Users/timothy.shee/...`. Use `$HOME` or `$AWB_HOME`, so that a teammate can use the files. Put the shared files in a place the team can read.
-- [ ] **Move the worktree environment into the run file.** A new Fender worktree needs `CI=true`, `SKIP_DIRENV_NIX_ENFORCEMENT=true` and `yarn exec turbo --filter`. Today this is only a note in `~/.awb/repos/fender.md`. Put it in `## setup` and `## test`, so a new agent cannot miss it.
-- [ ] **App tests may use the main venv.** `bin/pytest` in a worktree can test the source of the main repo. Check that the proof run tests the worktree source. Claim for the proof: a failing test in the worktree fails the gate.
+- [ ] **A real run for each repo.** Pick one small fix for each repo. Run it with `awb:fix` or `awb:feat` to a draft PR. Record the result here. K-repo has no proof yet. A run needs `awb stack set` with one test claim. For Fender, the test imports `../client/shared/filter-builder/src/...`. For app, run `direnv exec . make worktree-setup` in the worktree first.
+- [ ] **Fender browser proof.** `repos/fender.browser.run.md` has a Storybook `## start` block. No run has proven it, and the exact Storybook URL form is not checked. The test writer cannot read the source, so each run file needs a short note on how to reach each screen, for example "open a flow, add a trigger filter".
+- [ ] **Fender cross-package changes.** `repos/fender.md` names `yarn constraints` and `turbo check-types` for the packages that depend on the changed one. No step runs them. Add them to the `## checks` section of the Fender run file.
+- [ ] **App tests may use the main venv.** The app run file runs `make -s check-worktree-env` before pytest. That check printed "Environment OK" on the main checkout. Claim for the proof, not run: a failing test in the worktree fails the gate.
 - [ ] **Multi-repo session proof.** `plan.md` adds `-C`. No run shows a Sentry issue that ends in a draft PR in `fender` from `~/Klaviyo/Repos`. Do this run by hand and record it.
+- [x] **Fender proof covers one package.** `repos/fender-jest-proof.sh` reads the package from the test import and runs the jest config of that package. A test with no package uses the package of the changed files. The check used a stub `yarn`, not a real Fender checkout. PR 83.
+- [x] **Remove the local paths from the run files.** The shared files use `${AWB_HOME:-$HOME/.awb}/repos`. A test fails on any `/Users/<name>` or `/home/<name>` path. PR 83.
+- [x] **Move the worktree environment into the run file.** `CI=true` and `SKIP_DIRENV_NIX_ENFORCEMENT=true` are in `## setup` and `## test` of the Fender run file. A test fails if either is missing. PR 83.
 
 ## Simplify
 
-- [ ] **One task is the default, a stack is the exception.** `awb run` with one task needs no stack concept in the output, the UI or the docs. Show a stack only when it has more than one task. Claim for the proof: a task made with `awb stack set` and one task runs, ships and shows in the UI with no stack label.
-- [ ] **Make a stack easy to run.** A stack is hard today because of the base-branch chain, carried claims, `awb limit`, `--all-stopped` and the merge order table. Ideas to test, one at a time:
-  - `awb stack set | awb run --wait` is the one documented path.
-  - Turn `AWB_AUTORESUME` on by default, so a daemon restart needs no `--all-stopped`.
-  - Set the stack limit once in a setting. Remove `awb limit` from the daily commands.
+- [ ] **Make a stack easy to run.** Ideas that stay open:
   - Show one line for each task in the live view: waiting, doing, proving, shipped, failed. Hide the rest.
-  - Stop the stack on the first failed task, and show one command to retry it.
-- [ ] **Put all skills in one folder, and list them in the README.** Keep one plugin. Move `packages/cli/plugin/skills` to a top-level `skills/` folder, so each skill is easy to find. The root README has a table of every skill with one line for each: `feat`, `fix`, `triage`, `respond`, `review`, `standup`, `worktrees`. Claim for the proof: a test fails when a skill folder has no row in the README table.
-- [ ] **Make the logging stack optional.** Move `infra/logging` out of the default path. `awb doctor` checks Alloy and Loki only when `AWB_LOKI_URL` or `AWB_ALLOY_URL` is set. `awb logs` keeps reading the JSON files. The README shows the stack as an add-on.
-- [ ] **Investigate coverage-based skipping, then keep it or remove it.** The code skips a claim when its test and its files did not change:
-  - `NODE_V8_COVERAGE` in `prove`, `packages/daemon/src/claim-files.ts`, and `passes.json` in the task folder.
-  - The gate row text "kept from <sha>" in `packages/daemon/src/gate.ts`.
-  - `awb prove --all` in `packages/cli/src/main.ts`.
-  - The kept-pass log line in `packages/daemon/src/prove.ts`.
-  - `carriedClaims` in `packages/daemon/src/task-helpers.ts`, which adds the passed test claims of the tasks below.
-
-  It works for Node test claims only. Browser claims and Python tests always run. Steps:
-  1. Measure on the real runs in `~/.awb/awb.db` and the logs: how much time and cost the skip saves.
-  2. Write the numbers here.
-  3. If the saving is small, remove all the code above, and keep the full rerun of carried claims. If the saving is large, keep it and simplify it.
-  4. Until the decision, do not extend the code: no `coverage.py` for Python, no skip for carried tasks.
+- [x] **One task is the default, a stack is the exception.** `awb stack set` prints no stack header for one task. A one-task panel shows the task title, with no progress bar and no stack cost. PR 79.
+- [x] **Make a stack easy to run, ideas 1, 2 and 5.** `awb stack set | awb run --wait` is the one documented path. `AWB_AUTORESUME` is on unless it is `0`. A stopped run prints `to retry it: awb retry <task> --wait`. The idea to remove `awb limit` is rejected, because `awb limit` already stores its value in `config.json`. PR 79.
+- [x] **Put all skills in one folder, and list them in the README.** The plugin and the skills are at the repo root. A test fails when a skill folder has no row in the README table. PR 79.
+- [x] **Make the logging stack optional.** `awb doctor` checks Alloy and Loki only when `AWB_LOKI_URL` or `AWB_ALLOY_URL` is set. With neither, it prints `logging: local files only`. PR 79.
+- [x] **Investigate coverage-based skipping, then keep it or remove it.** Decision: remove it. The skip fired 0 times in 123 gate results, and it saves about 3 seconds of a 176 second attempt. The code is removed, and the full rerun of carried claims stays. See `docs/coverage-skip-decision.md`. PR 82.
 
 ## Proof cost
 
 Video and trace stay on for browser claims, and stay on disk. The gate needs them as evidence. Do not reduce them.
 
-- [ ] **Optional limits for the test writer.** Add a setting for the model, the turn count and the cost of one writer session. No setting has a default. With no setting, `runClaude` in `packages/daemon/src/writer.ts` passes no flag, as it does now. With a setting, it passes the matching `claude` flag. The writer timeout from "Proof run" belongs with these settings. Claims for the proof:
-  - With no setting, the writer arguments have no model flag, no turn flag and no cost flag.
-  - With each setting, the writer arguments have the matching flag and value.
-  - A value that is not valid fails with a clear message before the session starts.
-- [ ] **Do not repeat the base run for the same test.** The base run is not a repeat. It proves that a test fails on the old code. But it runs again on each proof run, also when the test file and the merge base did not change. Save the base result with the hash of the test file and the merge base sha. Reuse the result when both match. Run the base commit only for claims that pass on the head commit. Claims for the proof:
-  - A second `awb prove` with the same test hash and the same merge base does not switch the worktree to the base commit.
-  - A changed test file runs the base run again for that claim only.
-- [ ] **Question: can the writer run count as the proof run?** The test writer runs the tests in its own session, and `runRepoTests` runs them again. The second run is independent of the writer, and the gate needs that. Decide whether to keep both. A cheaper option: keep the proof run, and tell the writer to run its tests only once at the end. Measure the share of writer time that goes to test runs before a change.
+- [x] **Optional limits for the test writer.** `AWB_WRITER_MODEL`, `AWB_WRITER_MAX_TURNS` and `AWB_WRITER_MAX_USD` set the flags of the writer session. With no setting, the writer arguments have no flag. A bad value stops the daemon before any session. PR 78.
+- [x] **Do not repeat the base run for the same test.** `base.json` keeps the result with the hash of the test file and the merge base sha. A second `awb prove` with the same hash does not switch to the base commit. A changed test file runs the base run again. PR 78.
+- [x] **Question: can the writer run count as the proof run?** The test writer spends about 7% of its session time on its own suite runs (113 of 1692 seconds, 38 runs). That share is small, so keep the independent proof run. The count does not cover the browser writer, which used 18982 seconds in 39 sessions. PR 78 measured this.
 
 ## Windows
 
-- [ ] **One path module for every path task.** Do it for the whole code base, not one fix at a time. Make one module, for example `packages/daemon/src/paths.ts`, that handles every path task: the home folder, a shell path, a path in a PR body, a path in a run file, `/` and `\`, a symlink, a path with a space, and a process group. No other file calls `path.join` on a user path, or reads `process.platform` or `os.homedir`. Do this item before the two items below. Claims for the proof:
-  - A test fails when a file outside `paths.ts` reads `process.platform`.
+- [ ] **One path module for every path task.** `packages/daemon/src/paths.ts` holds every platform check, the home folder, the path compare and the process kill. A test fails if another file reads `process.platform` or `os.homedir`. PR 77. Two claims need a Windows machine and are not proven:
   - The unit tests of `paths.ts` run on macOS, Linux and Windows in CI.
   - The e2e tests pass on Windows with no change to the test files.
-- [ ] **Claude writer sessions survive a daemon restart.** `run()` in `packages/daemon/src/process.ts` adds each child to the `groups` set in memory only. `remember` records only the app process from `startApp`. After a restart, `killLeftovers` cannot find the writer sessions. The old sessions keep running while the resumed run starts new ones. Record each `run()` child in the leftover file, and forget it when it ends. Claim for the proof: after a forced daemon restart in the middle of a writer session, `killLeftovers` ends that session.
-- [ ] **Hook processes can open a console window.** Claude Code starts `hook-send.ts` on each tool call (`PreToolUse` and `PostToolUse` with matcher `*`). Our code cannot set `windowsHide` for them. Find out on Windows whether a window opens. If it does, send the events from one long-lived process, or use an HTTP hook, in place of a new `node` process for each call. Keep the draft PR block in `blockReason`.
+- [ ] **Hook processes can open a console window.** Claude Code starts `hook-send.ts` on each tool call (`PreToolUse` and `PostToolUse` with matcher `*`). Our code cannot set `windowsHide` for them. Find out on Windows whether a window opens. If it does, send the events from one long-lived process, or use an HTTP hook, in place of a new `node` process for each call. Keep the draft PR block in `blockReason`. `docs/windows-hook-notes.md` has what the code shows: the hook command uses POSIX quoting, which `cmd.exe` does not read, so a path with a space can break.
+- [x] **Claude writer sessions survive a daemon restart.** `run()` records each child in the leftover file with its start time, and removes it when the child ends. `killLeftovers` ended a `sh -c sleep 120` child after a forced restart. PR 77.
 
 ## UI
 
-- [ ] **Simplify the UI code.** The UI has grown past the gate. Review these parts and cut each one to the least code that works: the command palette, the filters of each view (the status filter in Stacks, the filters in Tasks and PRs), the Schedule tab, and the selectors in `packages/daemon/ui/select.ts`. Keep the Task view, the PRs view and the video player, because the gate needs them. For each part, write one line in this item: keep, cut, or merge. Do this item before the other UI items, because some of them may become not needed. Claim for the proof: the UI code is smaller in lines, and `e2e/ui.e2e.ts` still passes.
-- [ ] **The Stacks State column hides the real status.** The dark 1440px screenshot of the Stacks page shows "Seed merged task" as Done and "Seed closed task" as Waiting. The State column uses `stepStates` in `packages/daemon/ui/select.ts`, which maps merged to done and closed to waiting. The Merged and Closed filters then list rows with a different label. Show the real task status in the column. Claim for the proof: with the Closed filter, the row state reads "Closed".
-- [ ] **The Stacks tables have different column widths.** Each stack has its own table, so the Task, Branch and USD columns do not line up from one stack to the next. Use one fixed column layout for all tables.
-- [ ] **Failed-claim actions on the task page.** The task page shows the failed claim ids in a callout, and each claim row shows its reasons. Retry is in the page header. The Rewrite form is in the Verification tab. Put a "Rewrite this test" button in each failed claim row. The button calls the same route as `awb prove --rewrite C1`. Show the last reason and the video link in the row. A failed task shows one "Retry task" button next to the callout. Claims for the proof:
-  - A failed claim row has a "Rewrite this test" button. A passed claim row has none.
-  - A click on the button starts the rewrite for that claim only.
-  - The callout links to the first failed claim row.
-- [ ] **Failed claims across tasks.** Do this only if the task page change is not enough. The Live page lists tasks that need attention. Add one list of every failed claim with its task, its reason and a link to the claim row. The list has a filter by repository.
-
-## Flaky unit test
-
-One unit test fails in some runs of `npm test`. It passes when the same code runs again.
-
-### What we know
-
-- The failure shows `code: 'ERR_ASSERTION'` and `operator: 'throws'`.
-- It failed in 2 of about 9 runs on 2026-11-19.
-- The two failures happened when another suite ran at about the same time: first the browser suite, then a second `npm test` that started right after it.
-- The next 4 runs passed in a row (266 tests). The code did not change between a failing run and a passing run.
-- The pre-commit hook runs `npm test`. A failure in the hook stops the commit. A second commit attempt passed.
-
-### What we do not know
-
-- The name of the failing test. The output was not saved in either failing run.
-- The cause. One guess is a port clash: some tests start a real daemon, and the browser suite starts one as well. We did not test this guess.
-
-### Next steps
-
-1. Run `npm test` many times, one run at a time, and save the output of each run to a file. Look for a run with `fail` above 0, and find the test name in that file.
-2. Run `npm test` while `npm run e2e` runs. If the failure appears often, the cause is shared ports or shared state.
-3. When the test is known, fix its cause. Do not add a retry.
-4. Until then, if the pre-commit hook fails on a test that your change did not touch, run the commit again.
+- [x] **Simplify the UI code.** The UI code is about 150 lines smaller (1568 to 1421), and `e2e/ui.e2e.ts` still passes. PR 81. The line for each part:
+  - Command palette: cut.
+  - Schedule tab: cut. `awb schedule` keeps its function.
+  - `stepStates` and the `State` alias in `select.ts`: cut.
+  - Stacks status filter: keep.
+  - Tasks filters: keep.
+  - PRs view: no change. It has no filter control.
+- [x] **The Stacks State column hides the real status.** The column shows the real task status. With the Closed filter, the row state reads "closed". PR 81.
+- [x] **The Stacks tables have different column widths.** One `colgroup` with a fixed layout fits every table. A test checks the same header position in two tables. PR 81.
+- [x] **Failed-claim actions on the task page.** A failed claim row has "Rewrite this test", its last reason and a video link. The callout has "Retry task" and links to the first failed claim row. PR 81.
+- [x] **Failed claims across tasks.** Skipped. The task page change is enough.
 
 ## A background test-writer agent stalls for 10 minutes and writes no test
 
@@ -199,7 +150,7 @@ These ideas have no proof yet. Do not merge them before a real run shows that th
 - [ ] **Run the generator in the foreground.** A prompt rule that says "call the generator in the foreground and wait for it". Test run A2 stalled in no way with background mode, so the rule may not help.
 - [ ] **Retry a claim that has no test file.** `eachClaim` takes a check for the test file. It runs the writer once more and then ends with "no test file". A stalled run costs about 10 minutes and 2 USD, so each retry is expensive.
 - [ ] **Browser claims need only a trace.** The rule is on `main`. It conflicts with "Video and trace stay on" in "Proof cost". Decide which text wins, and edit the other. The old gate test cases for "no video" still exist on `main`.
-- [ ] **Client keep-alive test.** No run longer than 5 minutes has tested it. When it works, mark the "body timeout" and "writer times out" items in "Proof run".
+- [x] **Client keep-alive test.** A proof run of 321 seconds ended with the gate result in the client output, with and without keep-alive bytes. The "body timeout" and "writer times out" items in "Proof run" are marked done. PR 78.
 
 ### Not done
 
