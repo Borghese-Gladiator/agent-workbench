@@ -18,7 +18,6 @@ export type GateInput = {
   startError?: string;
   baseReport?: Report;
   carried?: Carried[];
-  kept?: Record<string, string>;
 };
 
 export type Carried = { label: string; claims: Claim[]; report: Report };
@@ -30,7 +29,6 @@ export type GateRow = {
   reasons: string[];
   videos: string[];
   traces: string[];
-  kept?: string;
   error?: string;
   sameOnBase?: boolean;
 };
@@ -52,11 +50,7 @@ export function runGate(input: GateInput): GateResult {
   if (input.dirty) global.push("source has uncommitted changes");
   if (input.testHashAtStart !== input.testHashNow) global.push("a test file changed after the run started");
 
-  const row = (c: Claim, specs: ReportSpec[], id = c.id, baseSpecs: ReportSpec[] = [], kept?: string): GateRow => {
-    if (kept) {
-      const reasons = [...global];
-      return { id, tests: 0, status: reasons.length ? "FAIL" : "PASS", reasons, videos: [], traces: [], kept };
-    }
+  const row = (c: Claim, specs: ReportSpec[], id = c.id, baseSpecs: ReportSpec[] = []): GateRow => {
     const mine = specs.filter((s) => new RegExp(`^${c.id}\\b`).test(s.title));
     const tests = mine.flatMap((s) => s.tests);
     const results = tests.flatMap((t) => t.results);
@@ -92,7 +86,7 @@ export function runGate(input: GateInput): GateResult {
   const specs = specsOf(input.report);
   const baseSpecs = input.baseReport ? specsOf(input.baseReport) : [];
   const rows = [
-    ...input.claims.map((c) => row(c, specs, c.id, baseSpecs, input.kept?.[c.id])),
+    ...input.claims.map((c) => row(c, specs, c.id, baseSpecs)),
     ...(input.carried ?? []).flatMap((k) => k.claims.map((c) => row(c, specsOf(k.report), `${k.label}/${c.id}`))),
   ];
   return { pass: rows.length > 0 && rows.every((r) => r.status === "PASS"), rows, head: input.head, reasons: global };
@@ -126,7 +120,7 @@ export function junitReport(xml: string): Report {
 export function claimTable(g: GateResult): string {
   const lines = g.rows.map(
     (r) =>
-      `${r.id.padEnd(5)} ${r.status}  tests=${r.tests}${r.kept ? `  kept from ${r.kept.slice(0, 10)}` : ""}${r.reasons.length ? "  " + r.reasons.join(", ") : ""}${r.error ? `  error: ${r.error}` : ""}`,
+      `${r.id.padEnd(5)} ${r.status}  tests=${r.tests}${r.reasons.length ? "  " + r.reasons.join(", ") : ""}${r.error ? `  error: ${r.error}` : ""}`,
   );
   return [...lines, `gate: ${g.pass ? "PASS" : "FAIL"} at ${g.head.slice(0, 10)}`].join("\n");
 }
