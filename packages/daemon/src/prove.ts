@@ -212,9 +212,6 @@ export async function prove(task: Task, worktree: string, runMdText: string, dep
   const head = git(worktree, "rev-parse", "HEAD");
   writeFileSync(join(proof, "sha.txt"), head + "\n");
 
-  const hintFile = join(worktree, ".awb", "prove.md");
-  if (existsSync(hintFile)) deps = { ...deps, hint: readFileSync(hintFile, "utf8").trim() };
-
   const removed = removeTests(rewrite, tests);
   if (removed.length) deps.log(`removed for a rewrite: ${removed.join(", ")}`);
 

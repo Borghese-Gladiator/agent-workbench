@@ -39,9 +39,7 @@ Stop the app servers that an earlier proof left running.`,
 Run the proof checks.
 
   --rewrite a,b   Rewrite the listed items.
-  --json          Print the result as JSON.
-
-To guide the test writer, write notes in .awb/prove.md in the worktree.`,
+  --json          Print the result as JSON.`,
   ship: `usage: awb ship [--changes <file>] [--output <file>] [--json]
 
 Ship the work.
