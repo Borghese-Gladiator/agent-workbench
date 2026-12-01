@@ -1,0 +1,3 @@
+- This repo is shared by the whole organization. Do not write `.awb/run.md` or any other awb file in it.
+- The run file is `~/.awb/repos/k-repo.run.md`. Do not move it into the repo.
+- Run tests with `pants test <path>`, as `AGENTS.md` says.

@@ -5,18 +5,19 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSyn
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { gateFromDisk, prove, seedCache, seedCopy, writerLimit } from "../src/prove.ts";
+import { isWindows } from "../src/paths.ts";
 import type { Task } from "../src/stacks.ts";
 
 const fakeClaude = (file: string, body: string) => {
   writeFileSync(`${file}.mjs`, `import { readFileSync, copyFileSync, appendFileSync, writeFileSync, readdirSync } from "node:fs";\nreadFileSync(0);\n${body}\n`);
-  if (process.platform === "win32") writeFileSync(file, `@"${process.execPath}" "${file}.mjs" %*\r\n`);
+  if (isWindows()) writeFileSync(file, `@"${process.execPath}" "${file}.mjs" %*\r\n`);
   else {
     writeFileSync(file, `#!/bin/sh\nexec "${process.execPath}" "${file}.mjs" "$@"\n`);
     chmodSync(file, 0o755);
   }
 };
 
-const claudePath = (root: string) => join(root, process.platform === "win32" ? "claude.cmd" : "claude");
+const claudePath = (root: string) => join(root, isWindows() ? "claude.cmd" : "claude");
 
 const RESULT = (cost: number, turns: number) => `console.log(JSON.stringify({ type: "result", subtype: "success", num_turns: ${turns}, total_cost_usd: ${cost} }));`;
 
@@ -195,34 +196,23 @@ test("seed: a failed seed command writes seed.log, throws, and leaves no cache",
   assert.deepEqual(readdirSync(dir), []);
 });
 
-test("prove: a second run keeps a passed claim when no file that its test loaded changed, and --all runs it again", async () => {
+test("prove: a second run with no change runs the test claim again", async () => {
   const { repo, task, deps } = setup("a + b");
-  const first = await prove(task, repo, RUN_MD, deps);
-  assert.equal(first.gate.rows[0].kept, undefined);
-  const passes = JSON.parse(readFileSync(join(task.folder, "passes.json"), "utf8"));
-  assert.deepEqual(passes.C1.files, ["add.mjs"]);
-
-  writeFileSync(join(repo, "other.txt"), "x");
-  git(repo, "add", ".");
-  git(repo, "-c", "user.email=t@t", "-c", "user.name=t", "-c", "core.hooksPath=/dev/null", "commit", "-qm", "other");
-  const second = await prove(task, repo, RUN_MD, deps);
-  assert.equal(second.gate.rows[0].kept, undefined, "an unlisted file runs every claim");
-
+  await prove(task, repo, RUN_MD, deps);
   const head = git(repo, "rev-parse", "HEAD").trim();
-  const third = await prove(task, repo, RUN_MD, deps);
-  assert.equal(third.gate.rows[0].kept, head, "nothing changed since the pass, so the claim is kept");
-  assert.equal(third.gate.pass, true);
-
-  const all = await prove(task, repo, RUN_MD, deps, [], [], true);
-  assert.equal(all.gate.rows[0].kept, undefined, "all runs the claim again");
+  const second = await prove(task, repo, RUN_MD, deps);
+  assert.equal(second.gate.rows[0].tests, 1);
+  assert.equal(second.gate.rows[0].status, "PASS");
+  assert.equal(second.gate.head, head);
+  assert.equal(existsSync(join(task.folder, "passes.json")), false);
 });
 
-test("prove: a claim whose loaded file changed runs again and fails on broken code", async () => {
+test("prove: a claim whose loaded file changed fails on broken code", async () => {
   const { repo, task, deps } = setup("a + b");
   await prove(task, repo, RUN_MD, deps);
   commit(repo, "a - b");
   const r = await prove(task, repo, RUN_MD, deps);
-  assert.equal(r.gate.rows[0].kept, undefined);
+  assert.equal(r.gate.rows[0].tests, 1);
   assert.equal(r.gate.pass, false);
 });
 

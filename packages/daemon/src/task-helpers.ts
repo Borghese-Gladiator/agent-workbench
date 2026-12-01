@@ -1,15 +1,15 @@
 import { readFileSync, realpathSync, statSync } from "node:fs";
 import { execFileSync } from "node:child_process";
-import { commandOf } from "./platform.ts";
-import { join, sep } from "node:path";
+import { commandOf, containsPath } from "./paths.ts";
+import { join } from "node:path";
 import type { Stacks, Task } from "./stacks.ts";
 import type { CarriedTask } from "./prove.ts";
 
 export function proofFile(home: string, path: string): string | null {
   try {
-    const root = realpathSync(join(home, "tasks")) + sep;
+    const root = realpathSync(join(home, "tasks"));
     const real = realpathSync(path);
-    return real.startsWith(root) && statSync(real).isFile() ? real : null;
+    return containsPath(root, real) && statSync(real).isFile() ? real : null;
   } catch {
     return null;
   }

@@ -44,18 +44,6 @@ export const toneOf = (s: string): Tone => TONE[s] ?? "dim";
 
 export const lastGate = (t: Task) => t.attempts?.flatMap((a: Task) => a.gates).at(-1) ?? null;
 
-export type Step3 = "done" | "running" | "failed" | "blocked" | "waiting";
-
-export const stepStates = (tasks: Task[]): Step3[] => {
-  let stopped = false;
-  return tasks.map((t) => {
-    if (t.status === "done" || t.status === "merged") return "done";
-    if (t.status === "doing") return "running";
-    if (t.status === "failed") return (stopped = true), "failed";
-    return stopped ? "blocked" : "waiting";
-  });
-};
-
 export const filterTasks = (tasks: Task[], q: string, status: string) => {
   const needle = q.trim().toLowerCase();
   return tasks.filter(
@@ -63,16 +51,6 @@ export const filterTasks = (tasks: Task[], q: string, status: string) => {
       (status === "all" || t.status === status) &&
       (!needle || [t.title, t.branch, t.repo, t.id].some((v) => String(v ?? "").toLowerCase().includes(needle))),
   );
-};
-
-export type PaletteRow = { key: string; label: string; href: string; status?: string };
-
-export const paletteRows = (pages: [string, string][], tasks: Task[], q: string): PaletteRow[] => {
-  const needle = q.trim().toLowerCase();
-  return [
-    ...pages.filter(([label]) => label.toLowerCase().includes(needle)).map(([label, href]) => ({ key: "p" + href, label, href })),
-    ...filterTasks(tasks, q, "all").map((t) => ({ key: "t" + t.id, label: String(t.title), href: "#/task/" + t.id, status: String(t.status) })),
-  ];
 };
 
 export const matchLines =(lines: Task[], q: string) => {

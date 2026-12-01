@@ -2,7 +2,7 @@ import { mkdirSync, writeFileSync, renameSync, rmSync, readFileSync, realpathSyn
 import { join } from "node:path";
 import type { AddressInfo } from "node:net";
 import { alive, openStore } from "./store.ts";
-import { currentLimit } from "./config.ts";
+import { autoResume, currentLimit } from "./config.ts";
 import { isAwbSession, stopSessions } from "./task-helpers.ts";
 import { createApp } from "./server.ts";
 import { RESTART_REASON, createStacks, migrateStacks } from "./stacks.ts";
@@ -91,7 +91,7 @@ export async function startDaemon(home: string) {
   const schedule = setInterval(() => scheduler.tick().catch((err) => log("warn", "schedule", "error", { error: err })), 30_000);
   schedule.unref();
   log("info", "daemon", "start", { pid: process.pid, port, home });
-  if (process.env.AWB_AUTORESUME === "1") {
+  if (autoResume()) {
     const r = resumeStopped(stacks, runner);
     log("info", "daemon", "autoresume", { started: r.started.map((x) => x.id), skipped: r.skipped });
   }

@@ -3,7 +3,7 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, realpat
 import { join } from "node:path";
 import { claimTable, type Claim, type GateResult } from "./gate.ts";
 import { gateFromDisk, run, testFileClaim } from "./prove.ts";
-import { parseRunMd, parseTest } from "./run-md.ts";
+import { parseTest } from "./run-md.ts";
 import { SECRETS } from "./log.ts";
 import type { Task, TaskStatus } from "./stacks.ts";
 
@@ -16,13 +16,11 @@ export type BodyInput = {
   context: string;
   description: string;
   output?: string | null;
-  commits: string[];
+  changes: string;
   claims: Claim[];
   gate: GateResult;
   videoUrls: Record<string, string[]>;
-  start: string;
   tests: string;
-  folder: string;
   specs: { name: string; text: string }[];
   stack?: { title: string; pr: number | null; current: boolean }[];
 };
@@ -31,9 +29,8 @@ const cell = (s: string) => s.replaceAll("|", "\\|").replaceAll("\n", " ");
 
 export function prBody(b: BodyInput): string {
   const rows = b.claims.map((c) => {
-    const row = b.gate.rows.find((r) => r.id === c.id);
     const links = (b.videoUrls[c.id] ?? []).map((u, i) => `[video${i ? ` ${i + 1}` : ""}](${u})`).join(" ");
-    return `| ${c.id} | ${cell(c.text)} | ${row?.status ?? "FAIL"} | ${c.proof === "test" ? "repo test" : links || "none"} |`;
+    return `| ${cell(c.text)} | ${c.proof === "test" ? "repo test" : links || "none"} |`;
   });
   const specs = b.specs
     .map((s) => `#### ${s.name}\n\n\`\`\`${s.name.endsWith(".py") ? "python" : "ts"}\n${s.text.trimEnd()}\n\`\`\``)
@@ -50,8 +47,6 @@ ${order.join("\n")}
 
 `
     : "";
-  const passed = b.claims.filter((c) => b.gate.rows.find((r) => r.id === c.id)?.status === "PASS").length;
-  const videos = b.claims.flatMap((c) => (b.videoUrls[c.id] ?? []).map((u, i) => `- ${c.id}${i ? ` (${i + 1})` : ""}: [video](${u})`));
   const notTested = b.claims.filter((c) => c.proof !== "test" && !b.videoUrls[c.id]?.length).map((c) => `${c.id} has no video`);
   const output = b.output?.trim()
     ? `<details>
@@ -69,34 +64,23 @@ ${b.output.trimEnd()}
 
 ${b.context}
 
-## Description
+## PR Description
 
 ${b.description}
 
-${b.commits.length ? `#### Changes\n\n${b.commits.map((c) => `- ${c}`).join("\n")}\n\n` : ""}${mergeOrder}<details>
-<summary><h4>Features: ${passed}/${b.claims.length} claims PASS at ${b.gate.head.slice(0, 7)}</h4></summary>
+#### Changes
 
-| Claim | Sentence | Result | Video |
-| --- | --- | --- | --- |
+${b.changes}
+
+${mergeOrder}## Test Plan
+
+| Feature | Video |
+| --- | --- |
 ${rows.join("\n")}
 
-</details>
-
-## Test Plan
-
-${videos.length ? `${videos.join("\n")}\n\n` : ""}Tests: ${b.tests}
+Tests: ${b.tests}
 
 ${notTested.length ? `Not tested: ${notTested.join("; ")}.\n\n` : ""}<details>
-<summary><h4>How it was run</h4></summary>
-
-- Start: \`${b.start}\`
-- Commit: \`${b.gate.head}\`
-- Tests: ${b.tests}, from the task folder \`${b.folder}\`
-- Traces stay in \`${b.folder}/proof/results\`. They are not uploaded, because a trace can hold cookies.
-
-</details>
-
-<details>
 <summary><h4>Test Code</h4></summary>
 
 ${b.specs.length} proof test files (not in the diff)
@@ -161,7 +145,7 @@ async function uploadVideos(worktree: string, folder: string, pr: number, gate: 
 
 export type ShipResult = { url: string; number: number; gate: GateResult; table: string };
 
-export async function ship(task: Task, worktree: string, runMdText: string, log: (l: string) => void, stackTasks: Task[] = [], output: string | null = null): Promise<ShipResult> {
+export async function ship(task: Task, worktree: string, runMdText: string, log: (l: string) => void, stackTasks: Task[] = [], output: string | null = null, changesText: string | null = null): Promise<ShipResult> {
   if (!task.branch || !task.base) throw new ShipRefused(`task ${task.id} has no branch or base`);
   if (!task.context.trim() || !task.description.trim()) throw new ShipRefused("the task has no context or description: run awb stack set again with both fields");
   if (!existsSync(task.folder)) throw new ShipRefused("no proof yet: run awb prove first");
@@ -179,17 +163,20 @@ export async function ship(task: Task, worktree: string, runMdText: string, log:
     .map((name) => ({ name, text: readFileSync(join(tests, name), "utf8") }));
   const hasBrowser = task.claims.some((c) => c.proof !== "test");
   const hasTest = task.claims.some((c) => c.proof === "test");
-  const runMd = hasBrowser ? parseRunMd(runMdText) : null;
-  const start = runMd ? runMd.start ?? runMd.url : "none (repo tests only)";
   const testsLine = [hasBrowser && "`playwright test`", hasTest && `\`${parseTest(runMdText)}\``].filter(Boolean).join(" and ");
   await run("git", ["fetch", "-q", "origin", `+refs/heads/${task.base}:refs/remotes/origin/${task.base}`], worktree);
-  const commits = execFileSync("git", ["log", "--format=%h %s", `origin/${task.base}..HEAD`], { cwd: worktree, encoding: "utf8", windowsHide: true })
+  const files = execFileSync("git", ["diff", "--name-status", `origin/${task.base}...HEAD`], { cwd: worktree, encoding: "utf8", windowsHide: true })
     .trim()
     .split("\n")
-    .filter(Boolean);
+    .filter(Boolean)
+    .map((l) => {
+      const [st, ...f] = l.split("\t");
+      return `- \`${f.at(-1)}\` (${{ A: "added", D: "deleted", M: "changed" }[st[0]] ?? "changed"})`;
+    });
+  const changes = changesText?.trim() || files.join("\n") || "- no file changes";
   const body = (videoUrls: Record<string, string[]>, number: number | null = null) =>
     prBody({
-      title: task.title, context: task.context, description: task.description, output, commits, claims: task.claims, gate, videoUrls, start, tests: testsLine, folder, specs,
+      title: task.title, context: task.context, description: task.description, output, changes, claims: task.claims, gate, videoUrls, tests: testsLine, specs,
       stack: stackTasks.map((t) => ({ title: t.title, pr: t.id === task.id ? number : t.pr_number, current: t.id === task.id })),
     });
 

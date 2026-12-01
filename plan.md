@@ -1,67 +1,60 @@
-# Plan: proof run and proof cost
+# Plan: the UI section of docs/TODO.md
 
 ## Brief
 
-docs/TODO.md has defects in the proof run and the proof cost.
-
-1. The `awb prove` client can stop on a body timeout during a long run.
-2. Two proof runs can write the same seed folder at the same time.
-3. No code checks the dark screenshot at 1440px that `build-ui.md` asks for.
-4. Proof does not show that a test fails on broken code (mutation step).
-5. The test writer timeout has no group of limits for the model, the turns and the cost.
-6. The base run repeats when its inputs did not change.
-
-The change touches the CLI stream reader, the seed folder, the gate, the writer and the base run.
+Do the five UI items in `docs/TODO.md`. Start with "Simplify the UI code". All changes stay in `packages/daemon/ui` and `e2e/ui.spec.ts`.
 
 ## Changes
 
-1. `packages/daemon/src/task-routes.ts`
-   - The keep-alive line already goes out on a proof stream. Read the interval from `AWB_BEAT_MS`, default 30000. The code no longer waits 30 s to prove that the line resets the client idle timeout.
-2. `packages/daemon/src/seed.ts`
-   - Lock the seed folder with a lock file, the same way `home.ts` takes the daemon lock. A second run waits, then uses the published cache. A stale lock older than 10 minutes is removed.
-   - Publish the cache with one `renameSync`. Keep the existing catch for a lost race.
-3. `packages/daemon/src/gate.ts`
-   - Add the claim field `screenshot`. A claim with `screenshot: true` needs the file `proof/screens/<id>.png`, in dark mode at 1440px.
-   - `GateInput` gets `darkShot(id)`. A missing file adds the reason `no dark screenshot at 1440px`.
-   - Export `claimSpecs(report, id)` and `reportSpecs(report)` for the base cache.
-4. `packages/daemon/src/stacks.ts`
-   - `validateTasks` accepts `screenshot: true` and no other value.
-5. `packages/daemon/src/prove.ts`
-   - `claimsMarkdown` says which claim needs the dark screenshot, and where to save it.
-   - `gateFromDisk` passes `darkShot` and merges the base reports of the cache.
-   - The base run runs only for a claim that passes on the head commit, when its base result is not in `proof/base/`.
-   - `runBaseTests` saves one base report for each claim at `proof/base/<id>.json` with the test hash and the base sha.
-6. `packages/daemon/src/writer.ts`
-   - `writerLimits(env)` reads `AWB_WRITER_MODEL`, `AWB_WRITER_MAX_TURNS` and `AWB_WRITER_MAX_USD`. No value and no flag. A bad value throws before the session starts.
-   - `runClaude` adds the matching `claude` flags.
-7. `packages/daemon/src/main.ts` reads `writerLimits()` at daemon start, so a bad value stops the daemon at once.
-8. `packages/cli/README.md` lists the new settings.
-9. `packages/cli/playbook.md` and `packages/cli/skills/build-ui.md` name the `screenshot` claim field.
+### 1. Simplify the UI code
 
-## Not changed
+One line for each part:
 
-- The coverage-based skip (`claim-files.ts`, `passes.json`, `carriedClaims`).
-- The mutation step for a browser claim. The base run needs the app at the base commit for that. It is the same work as "Before and after screenshots" in the PR body section, and that item is blocked. This item is reported as partial.
+- **Command palette: cut.** The sidebar lists every page. The Tasks page has a search field. Remove `palette.ts`, `paletteRows`, `PaletteRow`, the CSS block and the test.
+- **Stacks status filter: keep.** Item 2 needs it for the proof of the Closed filter.
+- **Tasks filters: keep.** The search and the status segments are the only way to find a task.
+- **PRs: keep the groups as they are.** The page has no filter control. The groups are the page.
+- **Schedule page: cut.** `awb schedule status|runs|run|output` does the same work. Remove the page, the NAV entry, the route branch and its e2e test.
+- **`select.ts`: cut `stepStates` and `paletteRows`.** Item 2 shows the real task status, so `stepStates` has no caller. Keep the other selectors.
+- **`components.ts`: cut the unused `State` alias.**
+
+### 2. The Stacks State column shows the real status
+
+`StackPanel` uses `t.status` in the State cell, not `stepStates`. Remove `STEP`.
+
+### 3. One column layout for every stack table
+
+Add a `colgroup` with fixed widths and `table-layout: fixed`. Each stack table then has the same columns.
+
+### 4. Failed-claim actions on the task page
+
+- A failed claim row has a "Rewrite this test" button. The button posts `/api/prove` with `rewrite: [id]`.
+- The row shows the last reason and a video link.
+- Move the retry button from the page header to the callout. The label is "Retry task".
+- The callout links to the first failed claim row.
+- One function, `streamRewrite`, serves the claim row and the Verification form.
+
+### 5. Failed claims across tasks
+
+Skip. The task page change is enough.
 
 ## Tests
 
 ### Unit
 
-- `packages/daemon/test/prove-tests.test.ts`
-  - the writer has no limit flag when no setting is set
-  - the writer has `--model`, `--max-turns` and `--max-budget-usd` when a setting is set
-  - a bad value throws `AWB_WRITER_...` with the value before the session
-  - the second proof with the same test hash and the same merge base does not run the base commit
-  - a changed test file runs the base commit again
-  - two `seedCache` calls at the same time run the seed command once
-  - a claim with `screenshot` fails the gate when the file is missing, and passes when it exists
-- `packages/daemon/test/gate.test.ts`
-  - `darkShot` false gives `no dark screenshot at 1440px`
-- `packages/daemon/test/attach-proof.test.ts`
-  - a proof stream sends a keep-alive line, and the client reads the result after a wait longer than its idle timeout
+- `packages/daemon/test/ui-select.test.ts`: remove the `stepStates` and `paletteRows` tests.
+- Run: `node --test packages/daemon/test/ui-select.test.ts`
 
-Run: `npm test`
+### Manual (browser actions)
 
-### Manual (backend: node script)
+The e2e test `e2e/ui.e2e.ts` does these steps in Playwright. Run it with `AWB_E2E_WORK=<dir> node --test e2e/ui.e2e.ts`.
 
-A node script starts the daemon with a stub writer that sleeps. It runs `awb prove` with `AWB_BEAT_MS=100`. Assert that the output has the claim table and the gate result, and that the client does not print a timeout error. Then run two `awb prove` commands at the same time on two tasks of one repo with a `## seed` section. Assert that the seed command runs one time, and that both proofs pass.
+New checks:
+1. Open `/#/task/<failed>`: the failed claim row has "Rewrite this test". A passed claim row has none.
+2. Click the button with `/api/prove` mocked: the request body has `rewrite: ["C2"]` only.
+3. The callout link has `href="#claim-C2"`.
+4. Open `/#/stacks` with mocked stacks: the Closed filter shows a row with the state "Closed".
+5. Open `/#/stacks` with two mocked stacks: the Task and USD headers have the same x position in both tables.
+6. The Schedule page is gone from the sidebar.
+
+Changed checks: the retry button is named "Retry task". A waiting task in Stacks reads "waiting", not "blocked".

@@ -5,7 +5,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { AddressInfo } from "node:net";
-import { logChecks, mcpChecks } from "../src/doctor.ts";
+import { ALLOY_DEFAULT, LOKI_DEFAULT, logChecks, logTargets, mcpChecks } from "../src/doctor.ts";
 import { createLog } from "../../daemon/src/log.ts";
 
 const servers: Server[] = [];
@@ -47,6 +47,13 @@ test("logChecks: skips the lag check when Alloy reads another folder", async () 
   const [, l] = await logChecks(dir, alloy, await lokiWith(3_600_000), 120_000, join(dir, "other"));
   assert.equal(l.ok, true);
   assert.match(l.detail, /^skipped/);
+});
+
+test("logTargets: no Alloy or Loki URL means no remote log check", () => {
+  assert.equal(logTargets({}), null);
+  assert.equal(logTargets({ AWB_ALLOY_URL: "", AWB_LOKI_URL: "" }), null);
+  assert.deepEqual(logTargets({ AWB_LOKI_URL: "http://l:1" }), { alloy: ALLOY_DEFAULT, loki: "http://l:1" });
+  assert.deepEqual(logTargets({ AWB_ALLOY_URL: "http://a:2" }), { alloy: "http://a:2", loki: LOKI_DEFAULT });
 });
 
 test("logChecks: no Alloy is off, not a failure", async () => {
