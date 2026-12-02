@@ -64,6 +64,7 @@ One task is the default. Use a stack only when the feature needs more than one t
 One session has a limit. If the feature needs more than about one session of work, or more than about 6 claims, split it into a stack of tasks. Each task must stand alone: it has its own claims, and its PR makes sense on top of the tasks below it.
 
 1. Write the tasks in order, from the bottom up. Do not make a branch for each task. The daemon makes them.
+   If you create Linear tickets for the stack, create one parent ticket for the feature (or use the request ticket). Create each task ticket as a sub-ticket with `parentId`. Set `assignee: "me"` on each ticket. Put the ticket id at the start of each task title.
 2. Send the whole stack:
    ```sh
    awb stack set <<'EOF'

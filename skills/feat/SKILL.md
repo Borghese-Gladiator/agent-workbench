@@ -85,6 +85,16 @@ EOF
 
 Make sure that a run file exists. If it does not exist, follow step 4 of "For a feature request" in the playbook.
 
+### Linear tickets
+
+To link the PRs, each task needs a Linear ticket. Create the tickets before `awb stack set`, with `mcp__linear-server__save_issue`. First search with `mcp__linear-server__list_issues`, so you do not make a duplicate.
+
+- Set `assignee: "me"` on each ticket that you create.
+- One task: use the request ticket. If there is no request ticket, create one ticket.
+- A stack: use one parent ticket for the feature. The parent is the request ticket, or a new ticket. Create one sub-ticket for each task with `parentId: "<parent id>"`. Do not create a separate ticket that has no parent.
+- Use the team and project of the request ticket. Else use team `Advanced Reporting`, project `Advanced Reporting Bugs and Tech Debt`, and state `Backlog`.
+- Put the ticket id at the start of each task title, for example `ADV2-869 feat: ...`. `awb ship` reads the id from the title and links the ticket in the PR body.
+
 ## 7. Write the code
 
 1. Make the smallest change that makes each claim true.
