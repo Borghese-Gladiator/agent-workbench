@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sprint plan</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Source+Serif+4:opsz,wght@8..60,600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a weekly plan a manager can scan in ten seconds, then open any goal for the detail
+   IDEA the Monday page of a printed weekly leader: one ruled sheet per week, goals as numbered items
+   PICTURE two ledgers side by side, this week and next week; every ticket is one block, grouped by goal, coloured by status
+   COLOUR white, ink #121212, red #e3120b for blocked and at-risk, slate #2e6f8e for progress, pale panels #e3ecf0; night #10191e
+   TYPE Source Serif 4 600 display + Inter text
+   LAYOUT finding across the top, figures in one ruled row, the two ledgers beneath; then collapsible goal sections; phone stacks in that order */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#10191e);--ink:light-dark(#121212,#e8edf0);--mute:light-dark(#5a6470,#9aa8b2);--rule:light-dark(#d5dde2,#26343c);--panel:light-dark(#e3ecf0,#17252c);--red:light-dark(#e3120b,#ff5a4f);--slate:light-dark(#2e6f8e,#6fb3d2);--done:light-dark(#121212,#e8edf0);--review:light-dark(#2e6f8e,#6fb3d2);--prog:light-dark(#86b3c8,#3f7f9c);--ready:light-dark(#c9d8e0,#2c4450);--back:light-dark(#eef2f4,#1c2a31);--cxl:light-dark(#b9c2c8,#45535b)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+a{color:inherit}
+h1,h2,h3{font-family:"Source Serif 4",Georgia,serif;font-weight:600;letter-spacing:-.02em;line-height:1.05;margin:0;text-wrap:balance}
+h1{font-size:clamp(32px,4.6vw,50px)}h2{font-size:clamp(24px,3vw,32px)}h3{font-size:19px;line-height:1.25}
+.band{padding-block:clamp(28px,4vw,56px);padding-inline:max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.tab{display:inline-block;background:var(--red);color:#fff;font-weight:600;font-size:14px;padding:4px 10px;margin-bottom:16px}
+.lede{font-size:17px;color:var(--mute);max-width:70ch;margin:12px 0 0}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(9em,1fr));border-top:2px solid var(--ink);margin-top:24px}
+.figs div{padding:12px 16px 12px 0;border-bottom:1px solid var(--rule)}
+.figs b{display:block;font:600 clamp(28px,3.6vw,40px)/1 "Source Serif 4",serif;white-space:nowrap}
+.figs span{font-size:14px;color:var(--mute)}
+.ledgers{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px;margin-top:28px}
+@media(max-width:760px){.ledgers{grid-template-columns:minmax(0,1fr)}}
+.ledger{background:var(--panel);padding:18px 18px 12px}
+.ledger h2{font-size:22px}.ledger .sub{font-size:14px;color:var(--mute);margin:4px 0 12px}
+.lrow{display:grid;grid-template-columns:2em minmax(0,1fr) auto;gap:4px 10px;align-items:center;padding:8px 0;border-top:1px solid var(--rule)}
+.lrow .n{font:600 18px "Source Serif 4",serif}
+.lrow .nm{font-size:14px;font-weight:500;grid-column:2/4}
+.blocks{grid-column:2/3;display:flex;flex-wrap:wrap;gap:3px}
+.blocks a{display:block;height:22px;min-width:26px;flex:0 0 auto;border-radius:2px;text-decoration:none;transform-origin:left;animation:grow .5s ease-out both}
+.blocks a:focus-visible{outline:3px solid var(--red);outline-offset:1px}
+.lrow .ct{font-size:13px;color:var(--mute);white-space:nowrap}
+@keyframes grow{from{transform:scaleX(0)}}
+@media(prefers-reduced-motion:reduce){.blocks a{animation:none}}
+.s-completed{background:var(--done)}.s-review{background:var(--review)}.s-started{background:var(--prog)}.s-unstarted{background:var(--ready)}.s-backlog{background:var(--back);box-shadow:inset 0 0 0 1px var(--rule)}.s-canceled{background:var(--cxl)}
+.blocked{box-shadow:inset 0 -4px 0 var(--red)!important}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:13px;color:var(--mute);margin-top:14px}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:2px;margin-right:6px;vertical-align:-1px}
+.nav{display:flex;flex-wrap:wrap;gap:8px 20px;border-block:1px solid var(--rule);padding:10px 0;font-size:15px}
+.nav a{text-decoration:none;font-weight:500}.nav a:hover{text-decoration:underline}
+@media(min-width:900px){.navband{position:sticky;top:0;z-index:2;background:var(--bg)}}
+section h2{margin-bottom:6px}.intro{color:var(--mute);max-width:72ch;margin:0 0 18px}
+details.goal{border-top:1px solid var(--rule)}details.goal:last-of-type{border-bottom:1px solid var(--rule)}
+details.goal>summary{list-style:none;cursor:pointer;display:grid;grid-template-columns:2.2em minmax(0,1fr) auto;gap:4px 14px;align-items:start;padding:16px 0;min-height:44px}
+details.goal>summary::-webkit-details-marker{display:none}
+details.goal>summary:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+.gn{font:600 26px/1 "Source Serif 4",serif}
+.gt h3{margin-bottom:4px}.gt p{margin:0;font-size:15px;color:var(--mute)}
+.gs{text-align:right;white-space:nowrap;font-size:14px}
+.gs b{display:block;font:600 20px/1.1 "Source Serif 4",serif}
+.chev{display:inline-block;transition:transform .2s;margin-left:6px}details[open] .chev{transform:rotate(90deg)}
+@media(prefers-reduced-motion:reduce){.chev{transition:none}}
+.gbody{padding:0 0 20px 3.6em}
+@media(max-width:600px){.gbody{padding-left:0}details.goal>summary{grid-template-columns:2em minmax(0,1fr)}.gs{grid-column:2;text-align:left}}
+.outcome{background:var(--panel);padding:14px 16px;margin:0 0 14px;font-size:16px}
+.outcome dl{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:4px 14px;margin:0}
+.outcome dt{font-weight:600;font-size:14px}.outcome dd{margin:0;font-size:15px}
+.note{border-left:3px solid var(--red);padding:2px 0 2px 12px;margin:12px 0;font-size:15px}
+.note.info{border-color:var(--slate)}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th{text-align:left;font-size:13px;color:var(--mute);font-weight:600;padding:6px 8px;border-bottom:2px solid var(--rule)}
+td{padding:8px;border-bottom:1px solid var(--rule);vertical-align:top}
+td.id{white-space:nowrap;font-weight:600}td.id a{text-decoration:none}td.id a:hover{text-decoration:underline}
+td.num{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.pill{display:inline-block;font-size:13px;padding:1px 8px;border-radius:99px;white-space:nowrap}
+.pill.s-completed{color:var(--bg)}.pill.s-review{color:#fff}.pill.s-started{color:light-dark(#0c2a38,#fff)}
+.flag{display:inline-block;font-size:12px;padding:0 6px;margin:2px 4px 0 0;border:1px solid var(--red);color:var(--red);border-radius:3px;white-space:nowrap}
+.flag.q{border-color:var(--slate);color:var(--slate)}
+.why{font-size:14px;color:var(--mute);margin-top:2px}
+details.fold{border:1px solid var(--rule);padding:0 16px;margin-top:14px}
+details.fold>summary{cursor:pointer;padding:14px 0;font-weight:600;min-height:44px}
+details.fold>summary:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+details.fold ul{margin:0 0 16px;padding-left:20px}details.fold li{margin:4px 0}
+.empty{color:var(--mute);padding:12px 0}
+.foot{font-size:13px;color:var(--mute);border-top:1px solid var(--rule);padding-top:14px}
+.scroll{overflow-x:auto}code{overflow-wrap:anywhere}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--rule)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:6.5em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:6em;margin-inline-start:-6.5em;color:var(--mute)}.stack td:empty{display:none}}
+</style><script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script></head><body>
+
+<header class="band"><div class="wrap">
+<span class="tab" id="tab">Weekly plan</span>
+<h1 id="headline">Sprint plan</h1>
+<p class="lede" id="lede"></p>
+<div class="figs" id="figs"></div>
+<div class="ledgers">
+<div class="ledger"><h2 id="l1h">This week</h2><p class="sub" id="l1s"></p><div id="l1"></div></div>
+<div class="ledger"><h2 id="l2h">Next week</h2><p class="sub" id="l2s"></p><div id="l2"></div></div>
+</div>
+<div class="legend" id="legend"></div>
+</div></header>
+
+<div class="band navband" style="padding-block:0"><div class="wrap"><nav class="nav scroll" aria-label="Sections">
+<a href="#this-week">This week</a><a href="#next-week">Next week</a><a href="#outside">Outside the cycle</a><a href="#hygiene">Ticket hygiene</a><a href="#method">How this was built</a>
+</nav></div></div>
+
+<section class="band" id="this-week"><div class="wrap">
+<h2 id="twh">This week</h2><p class="intro" id="twi"></p><div id="tw"></div>
+</div></section>
+
+<section class="band" id="next-week" style="padding-top:0"><div class="wrap">
+<h2 id="nwh">Next week</h2><p class="intro" id="nwi"></p><div id="nw"></div>
+</div></section>
+
+<section class="band" id="outside" style="padding-top:0"><div class="wrap">
+<h2>Started, but outside the cycle</h2><p class="intro">These tickets are In Progress or In Review and are assigned to you, but they are in no cycle. The Loop does not see them, so they count toward no goal.</p><div id="off"></div>
+</div></section>
+
+<section class="band" id="hygiene" style="padding-top:0"><div class="wrap">
+<h2>Ticket hygiene</h2><p class="intro">Fix these before Monday so the Loop writes accurate goals.</p><div id="hyg"></div>
+</div></section>
+
+<section class="band" id="method" style="padding-top:0"><div class="wrap">
+<details class="fold"><summary>How this was built</summary><div id="meth"></div></details>
+<p class="foot" id="foot"></p>
+</div></section>
+
+<script id="data" type="application/json">__SPRINT_DATA__</script>
+<script>
+{
+const D=JSON.parse(document.getElementById('data').textContent);
+const T=D.tickets;
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const kind=t=>t.st==='started'&&/review/i.test(t.s)?'review':t.st==='duplicate'?'canceled':t.st;
+const LBL={completed:'Done',review:'In Review',started:'In Progress',unstarted:'Ready',backlog:'Backlog',canceled:'Canceled'};
+const closed=t=>t.st==='completed'||t.st==='canceled'||t.st==='duplicate';
+const pts=ids=>ids.reduce((a,id)=>a+(T[id]?(T[id].e??1):0),0);
+const isBlocked=id=>(T[id]?.blockedBy||[]).some(b=>!T[b]||!closed(T[b]));
+const plural=(n,w)=>`${n} ${w}${n===1?'':'s'}`;
+
+const all=[...new Set(D.thisWeek.flatMap(g=>g.ids))];
+const done=all.filter(id=>T[id]&&closed(T[id]));
+const goalsDone=D.thisWeek.filter(g=>g.ids.every(id=>T[id]&&closed(T[id]))).length;
+const nextIds=[...new Set(D.nextWeek.flatMap(g=>g.ids))];
+
+document.getElementById('tab').textContent=`${D.meta.team} · ${D.meta.person}`;
+document.getElementById('headline').textContent=D.meta.headline;
+document.getElementById('lede').textContent=D.meta.lede;
+document.getElementById('figs').innerHTML=[
+ [`${done.length} of ${all.length}`,'tickets closed this week'],
+ [`${pts(done)} of ${pts(all)}`,'points closed'],
+ [`${goalsDone} of ${D.thisWeek.length}`,'goals complete'],
+ [nextIds.length,`tickets proposed for ${D.meta.next.name}`],
+ [D.offCycle.length,'started outside a cycle']
+].map(([b,s])=>`<div><b>${esc(b)}</b><span>${esc(s)}</span></div>`).join('');
+
+const block=(id,i)=>{const t=T[id];if(!t)return '';const k=kind(t);
+ return `<a href="${esc(t.u)}" class="s-${k}${isBlocked(id)?' blocked':''}" style="flex-grow:${Math.max(t.e||1,1)};animation-delay:${i*30}ms" title="${esc(id)} · ${esc(LBL[k])}${t.e?` · ${t.e} pt`:''} · ${esc(t.t)}" aria-label="${esc(id)}, ${esc(LBL[k])}"></a>`};
+const ledger=(goals,el)=>{let i=0;document.getElementById(el).innerHTML=goals.length?goals.map((g,n)=>{
+ const c=g.ids.filter(id=>T[id]&&closed(T[id])).length;
+ return `<div class="lrow"><span class="n">${n+1}</span><span class="nm">${esc(g.name)}</span><span></span><div class="blocks">${g.ids.map(id=>block(id,i++)).join('')}</div><span class="ct">${c}/${g.ids.length} · ${pts(g.ids)} pt</span></div>`}).join(''):'<p class="empty">No goals yet.</p>'};
+document.getElementById('l1h').textContent=`This week · ${D.meta.current.name}`;
+document.getElementById('l1s').textContent=D.meta.current.dates;
+document.getElementById('l2h').textContent=`Next week · ${D.meta.next.name}`;
+document.getElementById('l2s').textContent=`${D.meta.next.dates} · proposed, not in Linear yet`;
+ledger(D.thisWeek,'l1');ledger(D.nextWeek,'l2');
+document.getElementById('legend').innerHTML=['completed','review','started','unstarted','backlog'].map(k=>`<span><i class="s-${k}"></i>${LBL[k]}</span>`).join('')+'<span><i style="background:var(--back);box-shadow:inset 0 -4px 0 var(--red)"></i>Blocked</span><span>Block width is the estimate; unestimated tickets are 1.</span>';
+
+const row=(id,extra='')=>{const t=T[id];if(!t)return `<tr><td class="id">${esc(id)}</td><td>Not found in Linear</td><td></td><td></td><td></td></tr>`;const k=kind(t);
+ const fl=[...(isBlocked(id)?[`<span class="flag">Blocked by ${esc(t.blockedBy.join(', '))}</span>`]:[]),...(t.e==null?['<span class="flag q">Unestimated</span>']:[]),...(t.parent?[`<span class="flag q">Sub-ticket of ${esc(t.parent)}</span>`]:[])].join('');
+ return `<tr><td class="id"><a href="${esc(t.u)}">${esc(id)}</a></td><td>${esc(t.t)}${fl?`<div>${fl}</div>`:''}${extra}</td><td><span class="pill s-${k}">${esc(t.s)}</span></td><td class="num">${t.e??'–'}</td><td>${esc(t.p)}</td></tr>`};
+const table=(ids,why)=>`<div class="scroll"><table class="stack"><thead><tr><th>Ticket</th><th>Title</th><th>Status</th><th>Points</th><th>Project</th></tr></thead><tbody>${ids.map(id=>row(id,why&&why[id]?`<div class="why">${esc(why[id])}</div>`:'')).join('')}</tbody></table></div>`;
+const goal=(g,n,open,next)=>{const c=g.ids.filter(id=>T[id]&&closed(T[id])).length;const complete=c===g.ids.length;
+ const verdict=next?`${pts(g.ids)} pt`:complete?'Completed':'Not completed';
+ return `<details class="goal"${open?' open':''}><summary><span class="gn">${n+1}</span><span class="gt"><h3>${esc(g.name)}</h3><p>${esc(g.project||'')}</p></span><span class="gs"><b>${c}/${g.ids.length}</b>${esc(verdict)}<span class="chev" aria-hidden="true">›</span></span></summary><div class="gbody">
+ <div class="outcome"><p style="margin:0 0 10px">${esc(g.goal)}</p><dl><dt>Measured by</dt><dd>${esc(g.evidence)}</dd><dt>So that</dt><dd>${esc(g.so)}</dd></dl></div>
+ ${table(g.ids,g.why)}
+ ${(g.notes||[]).map(x=>`<p class="note${x.kind==='info'?' info':''}">${esc(x.text)}</p>`).join('')}
+ </div></details>`};
+document.getElementById('twh').textContent=`This week: ${D.meta.current.name}, ${D.meta.current.dates}`;
+document.getElementById('twi').textContent=D.meta.thisIntro;
+document.getElementById('tw').innerHTML=D.thisWeek.map((g,n)=>goal(g,n,n===0,false)).join('');
+document.getElementById('nwh').textContent=`Next week: ${D.meta.next.name}, ${D.meta.next.dates}`;
+document.getElementById('nwi').textContent=D.meta.nextIntro;
+document.getElementById('nw').innerHTML=D.nextWeek.length?D.nextWeek.map((g,n)=>goal(g,n,false,true)).join(''):'<p class="empty">No proposals.</p>';
+document.getElementById('off').innerHTML=D.offCycle.length?table(D.offCycle,D.offCycleWhy):'<p class="empty">Nothing started outside the cycle.</p>';
+document.getElementById('hyg').innerHTML=D.hygiene.length?`<ul>${D.hygiene.map(h=>`<li>${esc(h)}</li>`).join('')}</ul>`:'<p class="empty">No problems found.</p>';
+document.getElementById('meth').innerHTML=`<ul>${D.method.map(m=>`<li>${esc(m)}</li>`).join('')}</ul>`;
+document.getElementById('foot').textContent=`Snapshot from Linear, ${D.meta.generated}. Source of the goal rules: ${D.meta.source}.`;
+}
+</script>
+</body></html>
