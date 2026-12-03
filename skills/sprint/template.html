@@ -97,7 +97,7 @@ details.fold ul{margin:0 0 16px;padding-left:20px}details.fold li{margin:4px 0}
 </div></header>
 
 <div class="band navband" style="padding-block:0"><div class="wrap"><nav class="nav scroll" aria-label="Sections">
-<a href="#this-week">This week</a><a href="#next-week">Next week</a><a href="#outside">Outside the cycle</a><a href="#hygiene">Ticket hygiene</a><a href="#method">How this was built</a>
+<a href="#this-week">This week</a><a href="#next-week">Next week</a><a href="#pool">Candidate pool</a><a href="#outside">Outside the cycle</a><a href="#hygiene">Ticket hygiene</a><a href="#method">How this was built</a>
 </nav></div></div>
 
 <section class="band" id="this-week"><div class="wrap">
@@ -106,6 +106,10 @@ details.fold ul{margin:0 0 16px;padding-left:20px}details.fold li{margin:4px 0}
 
 <section class="band" id="next-week" style="padding-top:0"><div class="wrap">
 <h2 id="nwh">Next week</h2><p class="intro" id="nwi"></p><div id="nw"></div>
+</div></section>
+
+<section class="band" id="pool" style="padding-top:0"><div class="wrap">
+<h2 id="plh">Candidate pool</h2><p class="intro" id="pli"></p><div id="pl"></div>
 </div></section>
 
 <section class="band" id="outside" style="padding-top:0"><div class="wrap">
@@ -138,6 +142,7 @@ const all=[...new Set(D.thisWeek.flatMap(g=>g.ids))];
 const done=all.filter(id=>T[id]&&closed(T[id]));
 const goalsDone=D.thisWeek.filter(g=>g.ids.every(id=>T[id]&&closed(T[id]))).length;
 const nextIds=[...new Set(D.nextWeek.flatMap(g=>g.ids))];
+const P=(D.pool||[]).map(x=>x.id).filter(id=>T[id]&&!nextIds.includes(id));
 
 document.getElementById('tab').textContent=`${D.meta.team} · ${D.meta.person}`;
 document.getElementById('headline').textContent=D.meta.headline;
@@ -147,6 +152,7 @@ document.getElementById('figs').innerHTML=[
  [`${pts(done)} of ${pts(all)}`,'points closed'],
  [`${goalsDone} of ${D.thisWeek.length}`,'goals complete'],
  [nextIds.length,`tickets proposed for ${D.meta.next.name}`],
+ [P.length,`more candidates · ${pts(P)} pt`],
  [D.offCycle.length,'started outside a cycle']
 ].map(([b,s])=>`<div><b>${esc(b)}</b><span>${esc(s)}</span></div>`).join('');
 
@@ -179,6 +185,10 @@ document.getElementById('tw').innerHTML=D.thisWeek.map((g,n)=>goal(g,n,n===0,fal
 document.getElementById('nwh').textContent=`Next week: ${D.meta.next.name}, ${D.meta.next.dates}`;
 document.getElementById('nwi').textContent=D.meta.nextIntro;
 document.getElementById('nw').innerHTML=D.nextWeek.length?D.nextWeek.map((g,n)=>goal(g,n,false,true)).join(''):'<p class="empty">No proposals.</p>';
+const PW=Object.fromEntries((D.pool||[]).map(x=>[x.id,x.why]));
+const byProj=P.reduce((m,id)=>((m[T[id].p]??=[]).push(id),m),{});
+document.getElementById('pli').textContent=D.meta.poolIntro||'';
+document.getElementById('pl').innerHTML=P.length?Object.entries(byProj).sort((a,b)=>b[1].length-a[1].length).map(([p,ids],n)=>`<details class="goal"><summary><span class="gn">${String.fromCharCode(65+n)}</span><span class="gt"><h3>${esc(p)}</h3><p>${plural(ids.length,'ticket')}, ${ids.filter(id=>T[id].e==null).length} unestimated</p></span><span class="gs"><b>${pts(ids)} pt</b>if all pulled in<span class="chev" aria-hidden="true">›</span></span></summary><div class="gbody">${table(ids,PW)}</div></details>`).join(''):'<p class="empty">No other open tickets.</p>';
 document.getElementById('off').innerHTML=D.offCycle.length?table(D.offCycle,D.offCycleWhy):'<p class="empty">Nothing started outside the cycle.</p>';
 document.getElementById('hyg').innerHTML=D.hygiene.length?`<ul>${D.hygiene.map(h=>`<li>${esc(h)}</li>`).join('')}</ul>`:'<p class="empty">No problems found.</p>';
 document.getElementById('meth').innerHTML=`<ul>${D.method.map(m=>`<li>${esc(m)}</li>`).join('')}</ul>`;

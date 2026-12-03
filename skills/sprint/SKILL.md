@@ -65,6 +65,10 @@ Next week has no Loop output yet. Make a proposal with these rules, in this orde
 
 For each proposed ticket, write one short reason, for example "Carry over: In Review" or "Unblocked when ADV2-878 merges".
 
+### The candidate pool
+
+The proposal can be small or empty. The pool is never empty while the user has open tickets. Put each ticket from call D that the proposal does not hold into `pool`, also the tickets that capacity cut. Do not drop a ticket because it has no estimate, no priority or no cycle. Order the pool in each project: a relation to a ticket of this week first, then the higher priority, then the lower ticket number. Give each ticket one short reason. If you did not read the relations of a pool ticket, do not say that it is unblocked.
+
 ## 5. Find hygiene problems
 
 List each of these as one line, with the ticket id:
@@ -87,12 +91,14 @@ Write `sprint-data.json` in the session scratchpad. Use this shape:
     "next": {"name": "Cycle 22", "dates": "Mon Dec 7 – Fri Dec 11"},
     "thisIntro": "<one sentence: where the goals come from>",
     "nextIntro": "<one sentence: these are proposals, the user moves the tickets>",
+    "poolIntro": "<one sentence: the pool is every other open ticket, pull from it when there is room>",
     "generated": "<date and time ET>",
     "source": "Reporting - Weekly Goals (Linear document 8eec9c099ecc)"
   },
   "tickets": {"ADV2-878": {"t": "<title>", "u": "<url>", "s": "In Review", "st": "started", "e": 2, "p": "<project>", "parent": null, "blockedBy": []}},
   "thisWeek": [{"name": "<short goal name>", "project": "<project>", "goal": "By Friday, ...", "evidence": "...", "so": "...", "ids": ["ADV2-878"], "notes": [{"kind": "risk", "text": "..."}]}],
   "nextWeek": [{"name": "...", "project": "...", "goal": "...", "evidence": "...", "so": "...", "ids": ["..."], "why": {"ADV2-879": "Unblocked when ADV2-878 merges"}, "notes": []}],
+  "pool": [{"id": "ADV2-822", "why": "Related to ADV2-820, which is In Progress"}],
   "offCycle": ["ADV2-1003"],
   "offCycleWhy": {"ADV2-1003": "<one reason>"},
   "hygiene": ["ADV2-866 has no estimate"],
@@ -102,7 +108,7 @@ Write `sprint-data.json` in the session scratchpad. Use this shape:
 
 - `st` is the Linear `statusType`: `completed`, `started`, `unstarted`, `backlog`, `canceled`. The page shows In Review from the status name.
 - `e` is the estimate value, or `null`.
-- Put every ticket that a goal, `offCycle` or `blockedBy` names in `tickets`.
+- Put every ticket that a goal, `pool`, `offCycle` or `blockedBy` names in `tickets`.
 - `notes[].kind` is `risk` (red) or `info` (blue).
 - Every number in `headline` and `lede` comes from the data. The page counts the figures itself.
 
