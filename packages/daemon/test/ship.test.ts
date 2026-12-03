@@ -34,21 +34,29 @@ const body = (over: Partial<Parameters<typeof prBody>[0]> = {}) =>
     ...over,
   });
 
-test("PR body: one checklist line for each claim, with its test file and its result", () => {
+test("PR body: one short checklist line for each claim, with no claim ids or run command", () => {
   const b = body();
-  assert.match(b, /## Test Plan\n\n- \[x\] The proof tests pass \(`playwright test`\)\.\n- \[x\] C1: `c1\.spec\.ts` passed\.\n- \[x\] C2: `c2\.spec\.ts` passed\.\n/);
+  assert.match(b, /## Test Plan\n\nEach test below passes on this branch\.\n\n- \[x\] Shows \| X wins\n- \[x\] Counts draws\n/);
+  const plan = b.slice(b.indexOf("## Test Plan"), b.indexOf("<details>"));
+  assert.doesNotMatch(plan, /C1|C2|`playwright test`/);
+});
+
+test("PR body: a claim with a short line shows the short line, not the full text", () => {
+  const b = body({ claims: [{ id: "C1", text: "Shows | X wins", short: "Leader shows" }, claims[1]] });
+  assert.match(b, /- \[x\] Leader shows\n- \[x\] Counts draws\n/);
+  assert.doesNotMatch(b.slice(b.indexOf("## Test Plan"), b.indexOf("<details>")), /X wins\n/);
 });
 
 test("PR body: a failed claim is an open box with its reasons", () => {
   const bad = { ...gate, rows: [{ ...gate.rows[0], status: "FAIL" as const, reasons: ["not passed"] }, gate.rows[1]] };
   const b = body({ gate: bad });
-  assert.match(b, /- \[ \] C1: `c1\.spec\.ts` failed \(not passed\)\./);
+  assert.match(b, /- \[ \] Shows \| X wins \(failed: not passed\)/);
 });
 
-test("PR body: the counts, the base run line and the checks go in the checklist", () => {
+test("PR body: the base run strategy line and the checks go in the test plan", () => {
   const b = body({ counts: { suites: 3, tests: 42 }, baseRan: true, checks: [{ cmd: "npm run lint", code: 0, out: "" }, { cmd: "npm test", code: 0, out: "" }] });
-  assert.match(b, /- \[x\] The proof tests pass: 3 suites, 42 tests \(`playwright test`\)\./);
-  assert.match(b, /- \[x\] The proof tests fail on the base commit, so the new code is what makes them pass\./);
+  assert.match(b, /## Test Plan\n\nEach test below fails on the base branch \(old behavior\) and passes on this branch\.\n\n/);
+  assert.doesNotMatch(b, /3 suites, 42 tests/);
   assert.match(b, /- \[x\] `npm run lint` passed\./);
   assert.match(b, /- \[x\] `npm test` passed\./);
 });
@@ -75,8 +83,8 @@ test("PR body: the screenshots table has a before and an after column", () => {
 
 test("PR body: a browser claim with no screenshot gets an open reviewer line", () => {
   const b = body();
-  assert.match(b, /- \[ \] Reviewer: C1 has no screenshot\. Open the task view in the awb UI and play its video\./);
-  assert.match(b, /- \[ \] Reviewer: C2 has no screenshot\./);
+  assert.match(b, /- \[ \] Reviewer: "Shows \| X wins" has no screenshot\. Open the task view in the awb UI and play its video\./);
+  assert.match(b, /- \[ \] Reviewer: "Counts draws" has no screenshot\./);
   assert.doesNotMatch(body({ shots: { C1: { head: "h" }, C2: { head: "h" } } }), /has no screenshot/);
 });
 
@@ -114,7 +122,7 @@ test("PR body: one task, no merge order", () => {
   assert.doesNotMatch(b, /PR Merge Order/);
 });
 
-test("PR body: a test claim names the repo test, and gets no missing-screenshot line", () => {
+test("PR body: a test claim shows its text, and gets no missing-screenshot line", () => {
   const b = prBody({
     title: "Engine", context: "c", description: "d", changes: "- `a.ts`",
     claims: [{ id: "C1", text: "replans", proof: "test" }],
@@ -122,7 +130,7 @@ test("PR body: a test claim names the repo test, and gets no missing-screenshot 
     tests: "`npm test`",
     specs: [{ name: "c1.test.ts", text: "" }],
   });
-  assert.match(b, /- \[x\] C1: `c1\.test\.ts` passed\./);
+  assert.match(b, /- \[x\] replans\n/);
   assert.doesNotMatch(b, /has no screenshot/);
 });
 

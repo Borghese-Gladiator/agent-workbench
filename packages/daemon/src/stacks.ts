@@ -134,6 +134,8 @@ export function validateTasks(tasks: unknown): TaskInput[] {
         throw new StackError(`task ${i}: claim ${c.id} proof must be "browser" or "test"`, 400);
       if (c.screenshot !== undefined && c.screenshot !== true)
         throw new StackError(`task ${i}: claim ${c.id} screenshot must be true`, 400);
+      if (c.short !== undefined && (typeof c.short !== "string" || !c.short.trim()))
+        throw new StackError(`task ${i}: claim ${c.id} short must be a non-empty string`, 400);
       ids.add(c.id);
     }
     return {
@@ -144,6 +146,7 @@ export function validateTasks(tasks: unknown): TaskInput[] {
       claims: t.claims.map((c: Claim) => ({
         id: c.id,
         text: c.text.trim(),
+        ...(c.short ? { short: c.short.trim() } : {}),
         ...(c.proof === "test" ? { proof: "test" as const } : {}),
         ...(c.screenshot === true ? { screenshot: true as const } : {}),
       })),
@@ -298,10 +301,12 @@ export function createStacks(db: DatabaseSync, taskFolder: (taskId: string) => s
             changes.added.push(taskId);
             return;
           }
+          const proofOf = (cs: Claim[]) => JSON.stringify(cs.map(({ short: _, ...c }) => c));
           const edited =
             old.title !== t.title || old.context !== t.context || old.description !== t.description || JSON.stringify(old.claims) !== JSON.stringify(t.claims);
+          const shortOnly = edited && old.title === t.title && old.context === t.context && old.description === t.description && proofOf(old.claims) === proofOf(t.claims);
           const moved = old.position !== position;
-          if ((edited || moved) && old.status !== "waiting") {
+          if ((edited || moved) && old.status !== "waiting" && !(shortOnly && !moved)) {
             throw new StackError(`task ${old.id} is ${old.status}; only waiting tasks can change`);
           }
           if (edited) changes.changed.push(old.id);

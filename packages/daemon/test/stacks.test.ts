@@ -2,13 +2,14 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { openStore } from "../src/store.ts";
 import { createStacks, migrateStacks, validateTasks, StackError } from "../src/stacks.ts";
+import type { Claim } from "../src/gate.ts";
 
 const setup = () => {
   const store = openStore(":memory:");
   migrateStacks(store.db);
   return createStacks(store.db, (id) => `/home/tasks/${id}`);
 };
-const task = (title = "Scoreboard", claims = [{ id: "C1", text: "shows 0" }]) => ({ title, context: "c", description: "d", claims });
+const task = (title = "Scoreboard", claims: Claim[] = [{ id: "C1", text: "shows 0" }]) => ({ title, context: "c", description: "d", claims });
 const where = { repo: "/r", branch: "awb/x", base: "main" };
 
 test("create a stack of one, bound to the branch", () => {
@@ -36,6 +37,19 @@ test("replace a waiting task: the change is listed and the version goes up", () 
 
   const same = s.set({ ...where, stackId: stack.id, version: 2, tasks: [{ id, ...task("Scoreboard v2") }] });
   assert.equal(same.stack.version, 2, "no change, no new version");
+});
+
+test("a done task can get short claim lines, but no other claim change", () => {
+  const s = setup();
+  const { stack } = s.set({ ...where, tasks: [task()] });
+  const id = stack.tasks[0].id;
+  s.setStatus(id, "done");
+  const r = s.set({ ...where, stackId: stack.id, version: 1, tasks: [{ id, ...task("Scoreboard", [{ id: "C1", text: "shows 0", short: "Zero" }]) }] });
+  assert.deepEqual(r.stack.tasks[0].claims, [{ id: "C1", text: "shows 0", short: "Zero" }]);
+  assert.throws(
+    () => s.set({ ...where, stackId: stack.id, version: 2, tasks: [{ id, ...task("Scoreboard", [{ id: "C1", text: "shows 1", short: "Zero" }]) }] }),
+    /only waiting tasks can change/,
+  );
 });
 
 for (const [name, run, msg] of [

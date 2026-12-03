@@ -1,4 +1,4 @@
-export type Claim = { id: string; text: string; proof?: "test"; screenshot?: true };
+export type Claim = { id: string; text: string; short?: string; proof?: "test"; screenshot?: true };
 
 export type ReportResult = { status: string; attachments: { name: string; path?: string }[]; error?: string };
 export type ReportSpec = { title: string; tests: { status?: string; annotations?: { type: string }[]; results: ReportResult[] }[] };

@@ -36,23 +36,22 @@ export type BodyInput = {
 
 const cell = (s: string) => s.replaceAll("|", "\\|").replaceAll("\n", " ");
 
-const specOf = (specs: { name: string }[], id: string) =>
-  specs.find((s) => new RegExp(`^${id}[._]`, "i").test(s.name))?.name ?? null;
+function strategy(b: BodyInput): string {
+  return b.baseRan
+    ? "Each test below fails on the base branch (old behavior) and passes on this branch."
+    : "Each test below passes on this branch.";
+}
 
 function checklist(b: BodyInput): string[] {
   const lines: string[] = [];
-  const counts = b.counts && b.counts.tests ? `: ${b.counts.suites} suites, ${b.counts.tests} tests` : "";
-  lines.push(`- [x] The proof tests pass${counts} (${b.tests}).`);
   for (const c of b.claims) {
     const row = b.gate.rows.find((r) => r.id === c.id);
-    const spec = specOf(b.specs, c.id);
-    const what = spec ? `\`${spec}\`` : c.proof === "test" ? "the repo test" : "the browser test";
-    if (row?.status === "PASS") lines.push(`- [x] ${c.id}: ${what} passed.`);
-    else lines.push(`- [ ] ${c.id}: ${what} failed${row?.reasons.length ? ` (${row.reasons.join(", ")})` : ""}. Fix it, then run \`awb prove\` again.`);
+    const what = c.short ?? c.text;
+    if (row?.status === "PASS") lines.push(`- [x] ${what}`);
+    else lines.push(`- [ ] ${what} (failed${row?.reasons.length ? `: ${row.reasons.join(", ")}` : ""})`);
   }
-  if (b.baseRan) lines.push("- [x] The proof tests fail on the base commit, so the new code is what makes them pass.");
   for (const k of b.checks ?? []) lines.push(`- [${k.code === 0 ? "x" : " "}] \`${k.cmd}\` ${k.code === 0 ? "passed" : `failed: ${k.out.split("\n").find(Boolean) ?? `exit ${k.code}`}`}.`);
-  for (const c of b.claims.filter((c) => c.proof !== "test" && !b.shots?.[c.id])) lines.push(`- [ ] Reviewer: ${c.id} has no screenshot. Open the task view in the awb UI and play its video.`);
+  for (const c of b.claims.filter((c) => c.proof !== "test" && !b.shots?.[c.id])) lines.push(`- [ ] Reviewer: "${c.text}" has no screenshot. Open the task view in the awb UI and play its video.`);
   return lines;
 }
 
@@ -111,6 +110,8 @@ ${b.description}
 ${b.changes}
 
 ${mergeOrder}## Test Plan
+
+${strategy(b)}
 
 ${checklist(b).join("\n")}
 
@@ -263,7 +264,7 @@ export async function ship(task: Task, worktree: string, runMdText: string, log:
   const counts = { suites: (report.suites ?? []).reduce((n: number, s: any) => n + specsCount(s), 0), tests: gate.rows.reduce((n, r) => n + r.tests, 0) };
   const shotsFile = join(folder, "proof", "shots.json");
   const shots: Record<string, Shot> = existsSync(shotsFile) ? JSON.parse(readFileSync(shotsFile, "utf8")) : {};
-  const ticket = ticketOf([task.title, task.context, task.description]);
+  const ticket = ticketOf([task.title, task.branch.toUpperCase(), task.context, task.description]);
   const tradeoffs = tradeoffsOf(worktree, task.base, changed);
   const owners = ownersOf(worktree, changed.filter((c) => c.status !== "D").map((c) => c.path));
   const checks = await runChecks(worktree, runMdText, changed.map((c) => c.path), log);
