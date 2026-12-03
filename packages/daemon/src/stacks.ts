@@ -37,6 +37,8 @@ export type RunState = { id: string; stackId: string; state: "running" | "done" 
 
 export const RESTART_REASON = "the daemon restarted while the task ran";
 
+export const PAUSED = "paused";
+
 export const FINISHED: string[] = ["done", "merged", "closed"];
 
 export type Stack = { id: string; repo: string; base: string | null; version: number; created_at: string; tasks: Task[] };
@@ -206,8 +208,8 @@ export function createStacks(db: DatabaseSync, taskFolder: (taskId: string) => s
        FROM runs r LEFT JOIN tasks t ON t.id = r.current LEFT JOIN stacks s ON s.id = r.stack_id ORDER BY r.started_at DESC, r.rowid DESC LIMIT ?`,
     ),
     stopRuns: db.prepare("UPDATE runs SET state = 'stopped', reason = ?, ended_at = ? WHERE state = 'running'"),
-    restarted: db.prepare("SELECT DISTINCT stack_id FROM runs WHERE state = 'stopped' AND reason = 'daemon restart'"),
-    resumed: db.prepare("UPDATE runs SET reason = 'daemon restart, resumed' WHERE state = 'stopped' AND reason = 'daemon restart'"),
+    restarted: db.prepare("SELECT DISTINCT stack_id FROM runs WHERE state = 'stopped' AND reason IN ('daemon restart', 'paused')"),
+    resumed: db.prepare("UPDATE runs SET reason = reason || ', resumed' WHERE state = 'stopped' AND reason IN ('daemon restart', 'paused')"),
     doingTasks: db.prepare("SELECT * FROM tasks WHERE status = 'doing'"),
     openSessionPids: db.prepare(
       `SELECT DISTINCT s.pid FROM attempts a JOIN sessions s ON s.id = a.session_id

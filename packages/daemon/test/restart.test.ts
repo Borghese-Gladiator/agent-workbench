@@ -4,7 +4,7 @@ import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { openStore } from "../src/store.ts";
-import { RESTART_REASON, createStacks, migrateStacks } from "../src/stacks.ts";
+import { PAUSED, RESTART_REASON, createStacks, migrateStacks } from "../src/stacks.ts";
 import { createRunner, resumeStopped, STOPPED_BY_YOU, type Session } from "../src/runner.ts";
 import { autoResume, currentLimit, setStackLimit } from "../src/config.ts";
 import { killLeftovers, setLeftoverFile } from "../src/process.ts";
@@ -41,6 +41,36 @@ test("stopAfterTask: the current task ends, no next task starts, the run says 's
   assert.deepEqual([state.state, state.reason], ["stopped", STOPPED_BY_YOU]);
   assert.deepEqual(stacks.get(stack.id)!.tasks.map((t) => t.status), ["done", "waiting", "waiting"]);
   assert.equal(runner.stopAfterTask(stack.id), null);
+});
+
+test("pauseAll: the current task ends, the run says 'paused', and resumeStopped starts it again at the next task", async () => {
+  const { stacks, stack } = make();
+  let release!: () => void;
+  const gate = new Promise<void>((ok) => (release = ok));
+  const session: Session = async (t) => {
+    await gate;
+    stacks.setPr(t.id, 1, "u");
+  };
+  const runner = createRunner(stacks, () => session);
+  const state = runner.start(stack.id);
+  await new Promise((r) => setImmediate(r));
+  assert.deepEqual(runner.pauseAll().map((r) => r.id), [state.id]);
+  release();
+  await until(() => state.state !== "running");
+  assert.deepEqual([state.state, state.reason], ["stopped", PAUSED]);
+  assert.deepEqual(stacks.get(stack.id)!.tasks.map((t) => t.status), ["done", "waiting", "waiting"]);
+
+  const after = createRunner(stacks, () => () => new Promise(() => {}));
+  const r = resumeStopped(stacks, after);
+  assert.equal(r.started.length, 1);
+  assert.equal(r.started[0].current, stack.tasks[1].id);
+  assert.equal(stacks.run(state.id)!.reason, "paused, resumed");
+});
+
+test("a run stopped with --after-task does not resume on restart", () => {
+  const { stacks, stack } = make();
+  stacks.saveRun({ id: "r1", stackId: stack.id, state: "stopped", current: stack.tasks[0].id, reason: STOPPED_BY_YOU });
+  assert.deepEqual(resumeStopped(stacks, createRunner(stacks, () => () => new Promise(() => {}))), { started: [], skipped: [] });
 });
 
 test("the limit can be a function, so awb limit applies to the next run", () => {

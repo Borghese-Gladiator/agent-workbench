@@ -419,6 +419,12 @@ export function taskRoutes(
       }
     }
 
+    if (req.method === "POST" && url.pathname === "/api/pause") {
+      const paused = runner.pauseAll();
+      log("info", "runner", "pause", { runs: paused.map((r) => r.id) });
+      return send(200, { runs: paused }), true;
+    }
+
     if (req.method === "POST" && url.pathname === "/api/stop") {
       const b = await body();
       const id = String(b.id ?? "");

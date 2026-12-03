@@ -6,13 +6,13 @@ import { fileURLToPath } from "node:url";
 import { hide, killTree } from "./paths.ts";
 import { run } from "./prove.ts";
 import { envFilePath, findRunFile, parseSetup } from "./run-md.ts";
-import { FINISHED, RESTART_REASON, StackError } from "./stacks.ts";
+import { FINISHED, PAUSED, RESTART_REASON, StackError } from "./stacks.ts";
 import type { RunState, Stacks, Task } from "./stacks.ts";
 import type { Log } from "./log.ts";
 
 export type { RunState };
 export type Session = (task: Task, below: Task[], resume?: boolean, signal?: AbortSignal) => Promise<string | void>;
-export type RunOpts = { onEnd?: (r: RunState) => void; log?: Log; sessionUsd?: (task: Task) => number | null; maxStacks?: number | (() => number); signal?: AbortSignal; targets?: string[]; softStop?: () => boolean };
+export type RunOpts = { onEnd?: (r: RunState) => void; log?: Log; sessionUsd?: (task: Task) => number | null; maxStacks?: number | (() => number); signal?: AbortSignal; targets?: string[]; softStop?: () => string | undefined };
 
 export const STOPPED = "stopped by awb stop";
 
@@ -103,7 +103,8 @@ export async function runStack(stacks: Stacks, stackId: string, session: Session
     if (!stack) return end({ state: "stopped", reason: `no stack ${stackId}` });
     const i = stack.tasks.findIndex((t) => !FINISHED.includes(t.status));
     if (i < 0) return end({ state: "done", current: null });
-    if (opts.softStop?.()) return end({ state: "stopped", current: stack.tasks[i].id, reason: STOPPED_BY_YOU });
+    const soft = opts.softStop?.();
+    if (soft) return end({ state: "stopped", current: stack.tasks[i].id, reason: soft });
     const task = stack.tasks[i];
     if (opts.targets) {
       const left = opts.targets.filter((id) => !FINISHED.includes(stack.tasks.find((t) => t.id === id)?.status ?? "done"));
@@ -234,7 +235,7 @@ export function createRunner(stacks: Stacks, session: (repo: string) => Session,
   const runs = new Map<string, RunState>();
   const active = new Map<string, string>();
   const stops = new Map<string, { ctrl: AbortController; done: Promise<RunState> }>();
-  const soft = new Set<string>();
+  const soft = new Map<string, string>();
   return {
     start(stackId: string, retries = 1, targets?: string[]): RunState {
       const busy = active.get(stackId);
@@ -250,7 +251,7 @@ export function createRunner(stacks: Stacks, session: (repo: string) => Session,
       stacks.saveRun(state);
       opts.log?.("info", "runner", "run.start", { run: state.id, stack: stackId, repo: stack.repo });
       const ctrl = new AbortController();
-      const done = runStack(stacks, stackId, session(stack.repo), state, { ...opts, signal: ctrl.signal, targets, softStop: () => soft.has(stackId) })
+      const done = runStack(stacks, stackId, session(stack.repo), state, { ...opts, signal: ctrl.signal, targets, softStop: () => soft.get(stackId) })
         .catch((err) => {
           Object.assign(state, { state: "stopped", reason: (err as Error).message });
           stacks.saveRun(state);
@@ -277,11 +278,14 @@ export function createRunner(stacks: Stacks, session: (repo: string) => Session,
       s.ctrl.abort();
       return s.done;
     },
-    stopAfterTask(stackId: string): RunState | null {
+    stopAfterTask(stackId: string, reason = STOPPED_BY_YOU): RunState | null {
       const busy = active.get(stackId);
       if (!busy) return null;
-      soft.add(stackId);
+      soft.set(stackId, reason);
       return runs.get(busy)!;
+    },
+    pauseAll(): RunState[] {
+      return [...active.keys()].map((stackId) => this.stopAfterTask(stackId, PAUSED)!);
     },
     count() {
       return active.size;

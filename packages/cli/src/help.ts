@@ -53,7 +53,7 @@ Ship the work.
        awb run --all-stopped [--retries N] [--json]
 
 Start a run for a stack or a task.
-With --all-stopped, start again every run that a daemon restart stopped, from its first waiting task.
+With --all-stopped, start again every run that a daemon restart or awb pause stopped, from its first waiting task.
 The daemon does this by itself when it starts. Set AWB_AUTORESUME=0 to turn that off.
 
   --wait        Wait for the run to end.
@@ -71,6 +71,13 @@ Retry a failed stack or task.
 Stop a stack or a task.
 
   --after-task   Let the current task end. Start no next task. The run ends with the reason "stopped by you".
+  --json   Print the result as JSON.`,
+  pause: `usage: awb pause [--json]
+
+Pause every active run. Each current task ends, and no next task starts. The run ends with the reason "paused".
+When the daemon starts again, it starts each paused run from its first waiting task.
+To restart the daemon between tasks: awb pause, then awb daemon stop --when-idle, then awb daemon start.
+
   --json   Print the result as JSON.`,
   show: `usage: awb show <stack id | task id> [--json]
 
