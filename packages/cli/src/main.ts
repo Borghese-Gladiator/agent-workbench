@@ -39,7 +39,7 @@ if (cmd === "--help" || cmd === "-h" || cmd === "help" || (wantsHelp && helpFor(
 
 console.error(`awb: AWB_HOME=${home}`);
 
-const COMMANDS = ["ui", "doctor", "daemon", "stack", "prove", "ship", "run", "retry", "stop", "show", "tasks", "cost", "logs", "task", "sessions", "wt", "schedule", "logging", "limit", "stacks", "cleanup"];
+const COMMANDS = ["ui", "doctor", "daemon", "stack", "prove", "ship", "run", "retry", "stop", "pause", "show", "tasks", "cost", "logs", "task", "sessions", "wt", "schedule", "logging", "limit", "stacks", "cleanup"];
 let lastError = "";
 const printError = console.error;
 console.error = (...args: unknown[]) => {
@@ -113,6 +113,15 @@ switch (cmd) {
   case "stop":
     process.exitCode = await stopCmd(rest.find((a) => !a.startsWith("-")), rest.includes("--json"), rest.includes("--after-task"));
     break;
+  case "pause": {
+    const r = await api(await ensureDaemon(home), "/api/pause", {});
+    if (rest.includes("--json")) console.log(JSON.stringify(r, null, 2));
+    else {
+      for (const x of r.runs) printRun(x, false);
+      console.log(r.runs.length ? "each run ends after its current task; a daemon restart starts it again" : "no run is active");
+    }
+    break;
+  }
   case "show":
     process.exitCode = await showCmd(rest.find((a) => !a.startsWith("-")), rest.includes("--json"));
     break;

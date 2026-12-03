@@ -36,8 +36,9 @@ One task is the default. `awb stack set` with one task makes one task, and the o
 | `awb retry <stack \| task> [--wait] [--retries N]` | Sets a `failed` task, or every `failed` task of a stack, back to `waiting` and runs only those tasks. It uses the same worktree and branch. |
 | `awb stacks`, `awb stack show <stack>` | List the stacks with their ids, last run and task states, or show one stack with its runs. |
 | `awb limit [n]` | Shows or sets the number of stacks that run at once (1 to 5). It takes effect for the next `awb run` and is kept in `AWB_HOME/config.json`. |
-| `awb run --all-stopped` | Starts again every run that a daemon restart stopped, from its first `waiting` task. The daemon does this by itself when it starts; set `AWB_AUTORESUME=0` to turn that off. |
+| `awb run --all-stopped` | Starts again every run that a daemon restart or `awb pause` stopped, from its first `waiting` task. The daemon does this by itself when it starts; set `AWB_AUTORESUME=0` to turn that off. |
 | `awb stop <stack> --after-task` | Lets the current task end, starts no next task, and ends the run with the reason `stopped by you`. |
+| `awb pause` | Lets the current task of each active run end, starts no next task, and ends the run with the reason `paused`. A daemon restart starts a paused run again. To restart the daemon between tasks, run `awb pause`, `awb daemon stop --when-idle`, then `awb daemon start`. |
 | `awb daemon stop --when-idle` | Waits until no run, proof or ship is active, then stops the daemon. |
 | `awb cleanup` | Stops the app servers that a proof left running. |
 | `awb stop <stack \| task>` | Stops the run and the proof of the current task. The task becomes `failed` with the reason `stopped by awb stop`, and the later tasks stay `waiting`. Exits 1 if nothing runs for the id. |
