@@ -97,10 +97,14 @@ details.fold ul{margin:0 0 16px;padding-left:20px}details.fold li{margin:4px 0}
 </div></header>
 
 <div class="band navband" style="padding-block:0"><div class="wrap"><nav class="nav scroll" aria-label="Sections">
-<a href="#this-week">This week</a><a href="#next-week">Next week</a><a href="#pool">Candidate pool</a><a href="#outside">Outside the cycle</a><a href="#hygiene">Ticket hygiene</a><a href="#method">How this was built</a>
+<a href="#last-week">Last week</a><a href="#this-week">This week</a><a href="#next-week">Next week</a><a href="#pool">Candidate pool</a><a href="#outside">Outside the cycle</a><a href="#hygiene">Ticket hygiene</a><a href="#method">How this was built</a>
 </nav></div></div>
 
-<section class="band" id="this-week"><div class="wrap">
+<section class="band" id="last-week"><div class="wrap">
+<h2 id="lwh">Last week</h2><p class="intro" id="lwi"></p><div id="lw"></div>
+</div></section>
+
+<section class="band" id="this-week" style="padding-top:0"><div class="wrap">
 <h2 id="twh">This week</h2><p class="intro" id="twi"></p><div id="tw"></div>
 </div></section>
 
@@ -141,6 +145,9 @@ const plural=(n,w)=>`${n} ${w}${n===1?'':'s'}`;
 const all=[...new Set(D.thisWeek.flatMap(g=>g.ids))];
 const done=all.filter(id=>T[id]&&closed(T[id]));
 const goalsDone=D.thisWeek.filter(g=>g.ids.every(id=>T[id]&&closed(T[id]))).length;
+const L=D.lastWeek;const CY=new Set(D.cycleIds||all);
+const lastIds=L?[...new Set(L.goals.flatMap(g=>Object.keys(g.promised)))]:[];
+const lastClosed=lastIds.filter(id=>T[id]&&closed(T[id]));
 const nextIds=[...new Set(D.nextWeek.flatMap(g=>g.ids))];
 const P=(D.pool||[]).map(x=>x.id).filter(id=>T[id]&&!nextIds.includes(id));
 
@@ -148,6 +155,7 @@ document.getElementById('tab').textContent=`${D.meta.team} · ${D.meta.person}`;
 document.getElementById('headline').textContent=D.meta.headline;
 document.getElementById('lede').textContent=D.meta.lede;
 document.getElementById('figs').innerHTML=[
+ ...(L?[[`${lastClosed.length} of ${lastIds.length}`,'of last week\'s promises closed now']]:[]),
  [`${done.length} of ${all.length}`,'tickets closed this week'],
  [`${pts(done)} of ${pts(all)}`,'points closed'],
  [`${goalsDone} of ${D.thisWeek.length}`,'goals complete'],
@@ -189,6 +197,13 @@ const PW=Object.fromEntries((D.pool||[]).map(x=>[x.id,x.why]));
 const byProj=P.reduce((m,id)=>((m[T[id].p]??=[]).push(id),m),{});
 document.getElementById('pli').textContent=D.meta.poolIntro||'';
 document.getElementById('pl').innerHTML=P.length?Object.entries(byProj).sort((a,b)=>b[1].length-a[1].length).map(([p,ids],n)=>`<details class="goal"><summary><span class="gn">${String.fromCharCode(65+n)}</span><span class="gt"><h3>${esc(p)}</h3><p>${plural(ids.length,'ticket')}, ${ids.filter(id=>T[id].e==null).length} unestimated</p></span><span class="gs"><b>${pts(ids)} pt</b>if all pulled in<span class="chev" aria-hidden="true">›</span></span></summary><div class="gbody">${table(ids,PW)}</div></details>`).join(''):'<p class="empty">No other open tickets.</p>';
+const lrow=(g,id)=>{const t=T[id];const k=t?kind(t):'backlog';const now=t?t.s:'Not found';const was=g.atCutoff?.[id]??'';
+ const ch=t&&closed(t)?'<span class="flag q">Closed</span>':!CY.has(id)?'<span class="flag">Not in this cycle</span>':'<span class="flag q">Still open</span>';
+ return `<tr><td class="id"><a href="${esc(t?.u||'')}">${esc(id)}</a></td><td>${esc(t?.t||'')}</td><td>${esc(g.promised[id])}</td><td>${esc(was)}</td><td><span class="pill s-${k}">${esc(now)}</span></td><td>${ch}</td></tr>`};
+if(L){document.getElementById('lwh').textContent=`Last week: ${L.name}, ${L.dates}`;document.getElementById('lwi').textContent=D.meta.lastIntro||'';
+ document.getElementById('lw').innerHTML=L.goals.map((g,n)=>{const ids=Object.keys(g.promised);const c=ids.filter(id=>T[id]&&closed(T[id])).length;
+ return `<details class="goal"${n===0?' open':''}><summary><span class="gn">${n+1}</span><span class="gt"><h3>${esc(g.name)}</h3><p>Loop at ${esc(L.cutoff)}: ${esc(g.verdict)}</p></span><span class="gs"><b>${c}/${ids.length}</b>closed now<span class="chev" aria-hidden="true">›</span></span></summary><div class="gbody"><div class="outcome"><p style="margin:0">${esc(g.goal)}</p></div><div class="scroll"><table class="stack"><thead><tr><th>Ticket</th><th>Title</th><th>Promised</th><th>At cutoff</th><th>Now</th><th>Change</th></tr></thead><tbody>${ids.map(id=>lrow(g,id)).join('')}</tbody></table></div></div></details>`}).join('')}
+else document.getElementById('last-week').hidden=true;
 document.getElementById('off').innerHTML=D.offCycle.length?table(D.offCycle,D.offCycleWhy):'<p class="empty">Nothing started outside the cycle.</p>';
 document.getElementById('hyg').innerHTML=D.hygiene.length?`<ul>${D.hygiene.map(h=>`<li>${esc(h)}</li>`).join('')}</ul>`:'<p class="empty">No problems found.</p>';
 document.getElementById('meth').innerHTML=`<ul>${D.method.map(m=>`<li>${esc(m)}</li>`).join('')}</ul>`;

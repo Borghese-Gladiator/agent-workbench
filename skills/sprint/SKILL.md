@@ -6,7 +6,7 @@ argument-hint: "[team key, default ADV2]"
 
 # Sprint
 
-The result is one artifact URL. The artifact shows this week's goals with their tickets, and a proposal for next week's goals.
+The result is one artifact URL. The artifact shows what last week promised and where those tickets are now, this week's goals with their tickets, a proposal for next week, and a pool of every other open ticket.
 
 Only read Linear. Do not change a ticket, a cycle or a document. The proposal for next week is a proposal: the user moves the tickets.
 
@@ -50,7 +50,18 @@ Call `mcp__linear-server__get_document` with id `8eec9c099ecc`. The result is la
 
 - If the Loop already wrote goals for this week, use its goals, its grouping and its order. Do not write new goal sentences. Update only the status of each ticket.
 - If the section has no goals, write the goals with the rules above.
-- Read the `**Delivered:**` part of last week. A goal that last week marked "Not completed" carries over. Say this in its note.
+- Read the section of the week before too. It is the second `# Week of` heading with an older date. The document can repeat a week heading, so use the first section of the user under the older date.
+
+### Last week
+
+The page starts with last week, as the Loop does on Monday. For each goal of last week, record:
+- the goal sentence, shortened to its outcome
+- each ticket and the status that the goal line gave (`promised`)
+- the status that the `**Delivered:**` line gave (`atCutoff`), and the verdict, for example "Not completed (0/3)"
+
+Then get the status now of each promised ticket. Most of them are in calls A to D. Call `mcp__linear-server__get_issue` for each one that is not.
+
+A promised ticket that is not closed and is not in the current cycle fell out of the plan. Add it to the hygiene list. A goal that last week marked "Not completed" carries over. Say this in its note.
 
 ## 4. Propose next week
 
@@ -91,6 +102,7 @@ Write `sprint-data.json` in the session scratchpad. Use this shape:
     "next": {"name": "Cycle 22", "dates": "Mon Dec 7 – Fri Dec 11"},
     "thisIntro": "<one sentence: where the goals come from>",
     "nextIntro": "<one sentence: these are proposals, the user moves the tickets>",
+    "lastIntro": "<one sentence: what last week promised and how much of it closed>",
     "poolIntro": "<one sentence: the pool is every other open ticket, pull from it when there is room>",
     "generated": "<date and time ET>",
     "source": "Reporting - Weekly Goals (Linear document 8eec9c099ecc)"
@@ -98,6 +110,8 @@ Write `sprint-data.json` in the session scratchpad. Use this shape:
   "tickets": {"ADV2-878": {"t": "<title>", "u": "<url>", "s": "In Review", "st": "started", "e": 2, "p": "<project>", "parent": null, "blockedBy": []}},
   "thisWeek": [{"name": "<short goal name>", "project": "<project>", "goal": "By Friday, ...", "evidence": "...", "so": "...", "ids": ["ADV2-878"], "notes": [{"kind": "risk", "text": "..."}]}],
   "nextWeek": [{"name": "...", "project": "...", "goal": "...", "evidence": "...", "so": "...", "ids": ["..."], "why": {"ADV2-879": "Unblocked when ADV2-878 merges"}, "notes": []}],
+  "lastWeek": {"name": "Cycle 20", "dates": "Mon Nov 23 – Fri Nov 27", "cutoff": "Nov 30 at 12pm ET", "goals": [{"name": "...", "goal": "...", "promised": {"ADV2-944": "In Review"}, "atCutoff": {"ADV2-944": "Backlog"}, "verdict": "Not completed (0/3)"}]},
+  "cycleIds": ["<every ticket id from call A>"],
   "pool": [{"id": "ADV2-822", "why": "Related to ADV2-820, which is In Progress"}],
   "offCycle": ["ADV2-1003"],
   "offCycleWhy": {"ADV2-1003": "<one reason>"},
@@ -108,7 +122,8 @@ Write `sprint-data.json` in the session scratchpad. Use this shape:
 
 - `st` is the Linear `statusType`: `completed`, `started`, `unstarted`, `backlog`, `canceled`. The page shows In Review from the status name.
 - `e` is the estimate value, or `null`.
-- Put every ticket that a goal, `pool`, `offCycle` or `blockedBy` names in `tickets`.
+- Put every ticket that a goal, `lastWeek`, `pool`, `offCycle` or `blockedBy` names in `tickets`.
+- If the document has no section for last week, leave out `lastWeek`. The page then hides that section.
 - `notes[].kind` is `risk` (red) or `info` (blue).
 - Every number in `headline` and `lede` comes from the data. The page counts the figures itself.
 
@@ -124,7 +139,7 @@ Write `sprint-data.json` in the session scratchpad. Use this shape:
 
 ## 8. Report
 
-Give the user the artifact URL and three lines: the goal count and the closed count this week, the ticket count proposed for next week, and the hygiene count. Do not repeat the tables in the chat.
+Give the user the artifact URL and four lines: the closed count of last week's promises, the goal count and the closed count this week, the ticket count proposed for next week, and the hygiene count. Do not repeat the tables in the chat.
 
 ## Rules
 
