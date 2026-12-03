@@ -11,7 +11,7 @@ Say at the start: "Using the worktrees skill to make an isolated workspace."
 
 `~/LOCAL_worktrees/<repo name>/<branch, with / changed to ->`
 
-For a repo in `~/Klaviyo/Repos`, use `~/Klaviyo/Repos/LOCAL_worktrees/<repo name>/<branch>`. The `klaviyo-worktrees` skill and its hook use that folder, so all Klaviyo worktrees stay in one place.
+For a repo in `~/Klaviyo/Repos`, use `~/Klaviyo/Repos/LOCAL_worktrees/<repo name>/<branch>`. The `WorktreeCreate` hook uses that folder, so all Klaviyo worktrees stay in one place.
 
 Examples:
 - `~/Klaviyo/Repos/app`, branch `awb/sentry-prod-1a2b` → `~/Klaviyo/Repos/LOCAL_worktrees/app/awb-sentry-prod-1a2b`
@@ -32,7 +32,7 @@ The daemon keeps its own task worktrees in `$AWB_HOME/worktrees/`. Do not touch 
    ```sh
    grep -n WorktreeCreate ~/.claude/settings.json
    ```
-   If the hook exists, run `EnterWorktree({name: "<branch>"})` and go to step 5. The hook makes or resumes the worktree and chooses its folder. Do not use `path` in this case: since Claude Code 2.1.308, `EnterWorktree({path})` asks the user for approval every time, also when an allow rule matches.
+   If the hook exists, run `EnterWorktree({name: "<branch>"})` and go to step 5. If the session started in `~/Klaviyo/Repos`, which is not a git repo, use `EnterWorktree({name: "<repo>/<branch>"})`, for example `app/timothyshee/core-793-foo`. The hook makes or resumes the worktree and chooses its folder. Do not use `path` in this case: since Claude Code 2.1.308, `EnterWorktree({path})` asks the user for approval every time, also when an allow rule matches.
    If there is no hook, do steps 3 and 4. Do not use `name` without the hook: the worktree then goes in `.claude/worktrees/` inside the repo.
 3. If the target path exists, go to step 4. Else, make the worktree. Use the first case that applies:
    - The branch exists locally: `git worktree add <path> <branch>`

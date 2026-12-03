@@ -64,7 +64,7 @@ One task is the default. Use a stack only when the feature needs more than one t
 One session has a limit. If the feature needs more than about one session of work, or more than about 6 claims, split it into a stack of tasks. Each task must stand alone: it has its own claims, and its PR makes sense on top of the tasks below it.
 
 1. Write the tasks in order, from the bottom up. Do not make a branch for each task. The daemon makes them.
-   If you create Linear tickets for the stack, create one parent ticket for the feature (or use the request ticket). Create each task ticket as a sub-ticket with `parentId`. Set `assignee: "me"` on each ticket. Put the ticket id at the start of each task title.
+   If you create Linear tickets for the stack, follow "Linear tickets" below.
 2. Send the whole stack:
    ```sh
    awb stack set <<'EOF'
@@ -85,6 +85,41 @@ If the session starts in a folder that is not a git repo (for example `~/Klaviyo
 4. Run every `awb` command with `-C <worktree>`, for example `awb -C <worktree> prove`. The shell does not keep `cd` between commands, so do not use `cd`.
 5. Use `git -C <worktree>` for each git command.
 6. A session can work on a few repos at the same time. Each repo has its own task, branch and PR.
+
+## Linear tickets
+
+To make a ticket, first search for one with `mcp__linear-server__list_issues`. If a ticket exists, use it.
+
+If no ticket exists, create one with `mcp__linear-server__save_issue`. Do not ask the user for the team, the project or approval. Use these values, unless the user named others:
+- team `Advanced Reporting`
+- project `Advanced Reporting Bugs and Tech Debt`
+- state `Backlog`
+- `assignee: "me"`
+
+For a stack, use one parent ticket for the feature (or the request ticket). Create each task ticket as a sub-ticket with `parentId`. Put the ticket id at the start of each task title.
+
+Fill each section of this template. Put the links (Sentry, Slack, docs) in Resources. Then show the ticket link to the user.
+
+```md
+## Description
+
+## Acceptance Criteria
+
+## Implementation/Design
+
+## Monitoring
+
+## Other
+
+## Resources
+```
+
+## After `awb ship`
+
+1. Run `gh pr view <number> --json isDraft`. It must give `true`.
+2. Find each Linear ticket that the PR links: the request ticket, the ticket id in the task title, or a `Fixes https://linear.app/...` line.
+3. For each ticket, get the status with `mcp__linear-server__get_issue`. If the status type is `started`, `completed` or `canceled`, do not change it.
+4. Else, set it to "In Progress" with `mcp__linear-server__save_issue` (`id`, `state: "In Progress"`). If the team has no "In Progress" status, tell the user. Do not pick a different status.
 
 ## Questions about tasks
 
