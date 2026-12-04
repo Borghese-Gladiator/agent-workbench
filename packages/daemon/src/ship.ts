@@ -197,14 +197,14 @@ const changesOf = (worktree: string, base: string) =>
       return { status: st[0], path: f.at(-1)!, label: `- \`${f.at(-1)}\` (${{ A: "added", D: "deleted", M: "changed" }[st[0]] ?? "changed"})` };
     });
 
-function tradeoffsOf(worktree: string, base: string, files: { status: string; path: string }[]): string[] {
+export function tradeoffsOf(worktree: string, base: string, files: { status: string; path: string }[]): string[] {
   const diff = execFileSync("git", ["diff", `origin/${base}...HEAD`], { cwd: worktree, encoding: "utf8", maxBuffer: 20 * 1024 * 1024, windowsHide: true });
   const out: string[] = [];
   const deps = diff.match(/^\+(?:"[^"]+"|[^\s:]+):\s*"[^"]+"/gm) ?? [];
   for (const f of files.filter((f) => /(^|\/)package\.json$/.test(f.path) && f.status !== "D")) {
     const text = readFileSync(join(worktree, f.path), "utf8");
     const depsBlock = text.match(/"dependencies"\s*:\s*\{([^}]*)\}/);
-    const old = execFileSync("git", ["show", `origin/${base}:${f.path}`], { cwd: worktree, encoding: "utf8", windowsHide: true, stdio: ["ignore", "pipe", "ignore"] });
+    const old = f.status === "A" ? "" : execFileSync("git", ["show", `origin/${base}:${f.path}`], { cwd: worktree, encoding: "utf8", windowsHide: true, stdio: ["ignore", "pipe", "ignore"] });
     const oldDeps = old.match(/"dependencies"\s*:\s*\{([^}]*)\}/)?.[1] ?? "";
     for (const m of (depsBlock?.[1] ?? "").matchAll(/"([^"]+)"\s*:/g)) {
       if (!oldDeps.includes(`"${m[1]}"`)) out.push(`New dependency \`${m[1]}\` in \`${f.path}\`.`);
