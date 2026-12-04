@@ -113,8 +113,7 @@ To link the PRs, each task needs a Linear ticket. Create the tickets before `awb
 ## 9. Ship
 
 1. Run `awb ship`. It opens the draft PR.
-2. Run `gh pr view <number> --json isDraft`. It must give `true`.
-3. If the request was a Linear ticket, set it to "In Progress" with `mcp__linear-server__save_issue`. First check the status with `mcp__linear-server__get_issue`. Do not change a ticket that is `started`, `completed` or `canceled`.
+2. Do the steps in "After `awb ship`" in the playbook.
 
 Never run `gh pr create` or `gh pr ready`. Never request reviewers. Never edit the PR body after `awb ship`.
 

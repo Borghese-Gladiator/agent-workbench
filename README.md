@@ -19,6 +19,7 @@
 | `awb:respond` | Drafts one reply for a Slack thread, a GitHub comment or a Linear ticket, and posts it after the user approves. |
 | `awb:review` | Reviews a GitHub PR and posts one short comment, after the user approves the draft. |
 | `awb:standup` | Prints the standup text from commits, PRs, awb tasks and Linear tickets. It only reads. |
+| `awb:sprint` | Publishes one page for the week: last week's promised tickets and their status now, this week's Loop goals, a proposal for next week, and every other open ticket. It only reads Linear. |
 | `awb:triage` | Gives each item one verdict (`fix`, `answer`, `request`, `route`, `skip`) with evidence. It does not change code. |
 | `awb:worktrees` | Makes and removes worktrees in `~/LOCAL_worktrees/<repo>/<branch>`. |
 
