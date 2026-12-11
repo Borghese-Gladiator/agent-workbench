@@ -20,6 +20,8 @@
 - The run file `<repo>.run.md` and the rules file `<repo>.md` stay as two files. The daemon reads the run file. The launcher adds the rules file to the playbook.
 - Windows support stays. Path code goes in one module.
 - Coverage-based claim skipping is removed. The skip never fired in 123 gate results. See `docs/coverage-skip-decision.md`. To bring it back, a real run must keep a claim and save more than 10% of the attempt.
+- The stack limit stays, at most 5 (`MAX_STACKS` in `packages/daemon/src/runner.ts`). Each stack runs its own build, test workers and Claude sessions. 10 stacks at once drove the load to 377 and hung the machine. Do not raise the limit above 5.
+- A browser claim needs a video and a trace. The gate fails a browser claim with "no video or trace" when either one is missing. A `"proof":"test"` claim needs neither.
 
 ## Order of work
 
@@ -31,34 +33,36 @@
 ## Proof run
 
 - [ ] **Proof does not show that a test fails on broken code.** A pass on the first run does not show that the test can fail. The base run shows that a test fails on the old code, but only for a new test. Add a mutation step: break the changed code on a copy, run the tests, and require a failure. PR 78 skipped this item, because a browser claim needs the app at the base commit. PR 80 now starts the app at the base commit for the before screenshots. Try to reuse that run.
-- [x] **`awb prove` client stops after a body timeout.** The client retries a cut stream up to 4 times, and the daemon sends keep-alive bytes (`AWB_BEAT_MS`, 30 seconds). `awb ship` makes one try, because a replay could open a second PR. A run of 321 seconds ended with the gate result in the client output. PR 78.
-- [x] **The test writer times out under machine load.** `AWB_WRITER_TIMEOUT_MIN` sets the limit. A retry writes only the missing claims. PR 78.
-- [x] **Two `awb prove` runs overlap on one seed folder.** Each cache key has a lock file with a 10 minute stale limit. Two builds at the same time run the seed command once. PR 78.
-- [x] **No gate for the dark screenshot.** A claim with `screenshot: true` fails the gate with "no dark screenshot at 1440px" when `proof/screens/<id>.png` is missing. PR 78.
 
 ## PR body and evidence
 
-Goal: `awb ship` makes a PR like https://github.com/klaviyo/fender/pull/77123. The PR has a clear before and after screenshot, and a short checklist of relevant checks that show real usage.
+Goal: `awb ship` makes a PR like https://github.com/klaviyo/fender/pull/77123. The PR has a clear before and after screenshot, short bullet points, and 2 or 3 checks that prove the ticket requirements with real usage. The body tells what works and what does not work.
 
 - [ ] **Before and after screenshots.** The code is in PR 80: `prove` runs the same tests on the merge base with a separate config, and writes `shots.json`. No run has proven it end to end. In the e2e run, the base image and the head image show the same page. Claim for the proof: a UI claim gives two images that differ, and a claim with no UI change gives none.
 - [ ] **Add `## checks` to the run files.** The parser and the runner are in PR 80, but `repos/app.run.md`, `repos/fender.run.md` and `repos/k-repo.run.md` have no `## checks` section. Add one for each repo, and copy it to `~/.awb/repos/`. For Fender: `check-types`, `lint`, `format`, `check-cycles`, `prune-package` and `yarn constraints`.
 - [ ] **Choose which PR template wins.** Today the `awb` body replaces the repo template and `/pr-draft`. PR 77123 keeps the Fender "Checklist for PR Authors". Choose one source for app, fender and k-repo. Tick only the true boxes.
-- [ ] **Make the PR body short.** The body of klaviyo/app PR 169548 has about 180 lines, and about 30 of them help a reviewer. In `prBody` (`packages/daemon/src/ship.ts`), make these changes:
-  - Remove the "Test Code" `<details>` block. It copies the proof test files that are not in the diff, and the tests in the diff already cover the claims.
-  - Limit "PR Description" to 2 to 4 sentences that give the reason for the change. Do not add notes on edge cases or out-of-scope work to it.
+- [ ] **Make the PR body clear and complete.** The length of the body is not the goal. The body must be complete, specific, and contain no filler text. Today it is not clear and not complete. The body of klaviyo/app PR 169548 has about 180 lines, and about 30 of them help a reviewer. Its sentences are long, and its Test Plan is a long checklist of checks that do not relate to the ticket. In `prBody` (`packages/daemon/src/ship.ts`) and in the prompts that write the body, make these changes:
+  - Use short bullet points, not long sentences.
+  - Remove claim IDs such as `C1` and `C2` from the body. A reviewer does not know what they mean.
+  - Add a "What works" list and a "What does not work" list. In "What does not work", name each known gap, each limit, and each case that the change does not cover.
+  - In the Test Plan, show 2 or 3 checks that prove the ticket requirements. Remove the checks that do not relate to the ticket.
+  - For each check, show the exact command and its output.
+  - Give the reason for the change in "PR Description" as a few bullet points.
   - Show one line for each behavior change in "Changes", not one line for each file. GitHub already shows the file list.
-  - Show the exact test command and its output in the Test Plan.
-  Claim for the proof: the PR 169548 inputs give a body of at most 60 lines, with no "Test Code" block, and with the test command in the Test Plan.
+  - Remove the "Test Code" `<details>` block. It copies the proof test files that are not in the diff, and the tests in the diff already cover the claims.
+  Claim for the proof: the PR 169548 inputs give a body with no claim IDs, no "Test Code" block, a "What works" list, a "What does not work" list, and a Test Plan of at most 3 checks. Each check maps to a ticket requirement and shows a command and its output.
 - [ ] **Short claim lines in the Test Plan.** The code is in commit `005d128c` on the local branch `awb/short-test-plan` (`gate.ts`, `ship.ts`, `stacks.ts`, `task-routes.ts`, and their tests). The branch has no push and no PR. A claim gets an optional `short` line. The checklist shows `short`, or else the claim text, with no claim ID and no spec file name. One line at the top of the Test Plan tells whether the base run ran. `awb stack set` can change only the `short` lines of a done task, and `awb ship` can run again on a done task to update the body. It edits the PR that exists, with `gh pr edit`. Push the branch, then open a draft PR. Claim for the proof: `npm test` passes in `packages/daemon`, and a second `awb ship` on a done task updates the PR body and opens no new PR.
 - [ ] **Read the ticket ID from the branch name.** The skill rules are in commit `d0f4b207`: each new ticket gets `assignee: "me"`, and each task in a stack gets a sub-ticket with `parentId`. The code part is in commit `005d128c` on `awb/short-test-plan`: in `ship.ts`, `ticketOf` also reads the ticket ID from the branch name. Claim for the proof: a branch named `awb/core-1289-quote-dd-repr`, with no ticket ID in its title, gives a body that links `CORE-1289`.
 - [ ] **List every caller of a shared method in the PR.** PR 169548 changed `__repr__` on 6 data-dictionary attribute types. The PR did not show each code path that reads the repr: `repr()`, `!r`, a list in an f-string, and the `__lt__` sort order. The reviewer had to find them. When a fix changes a shared method, `skills/fix/SKILL.md` and `skills/feat/SKILL.md` must tell the agent to find each caller, and to put one table row for each path in "Reviewer notes": the path, the effect, and the proof. Claim for the proof: a fix that changes a dunder method gives a body with a caller table.
-- [x] **Remove the video upload to GitHub.** `uploadVideos` and every `gh release` call are gone. A test checks that `awb ship` makes no `gh release` call, that the body has no `.mp4` link, and that the video file stays on disk. PR 80.
-- [x] **Watch a video in the UI for a PR and a claim.** The Task view plays the video of a claim. Two browser tests check it. PR 80.
-- [x] **Upload screenshots.** `screenshotsCommit` writes a tree-only commit. The images go to `refs/heads/awb-shots-<pr>`, and the PR body links them by commit SHA. The PR branch does not carry the images. PR 80.
-- [x] **A short Test Plan checklist.** The table of claims and videos is replaced by a checklist: one line for each claim, the suite counts, the base run line, the checks, and an open reviewer line for a claim with no screenshot. PR 80.
-- [x] **Report the repo checks.** `parseChecks` reads the `## checks` section, `runChecks` runs each command with `{files}`, and a failed check refuses the ship. PR 80.
-- [x] **Add the ticket link and the reviewer notes.** `ticketOf` sets the PR title and first line. `tradeoffsOf` lists new dependencies and exports. `ownersOf` reads `.github/CODEOWNERS`. PR 80.
-- [x] **Test that a PR stays a draft.** A source test fails if `ship.ts` or `task-routes.ts` names `gh pr ready` or `--ready`. PR 80.
+
+## Review, learning and evals
+
+Goal: `awb` finds its own mistakes before a person does, and gets better each night. These items say what to build and why. They do not say how.
+
+- [ ] **Automatic adversarial code review.** A proof claim shows that the code does what the claim says. It does not show that the code is good. Before `awb ship`, a second agent reviews the diff with no access to the context of the writer, so that it does not trust the choices of the writer. Its standard is a strong human review, for example https://github.com/klaviyo/app/pull/173620#pullrequestreview-6281128970. That review gives a `file:line` and the reason for each note. It names the most simple alternative. It finds a test that does not cover the changed path, and a PR body that does not match the code. A real problem goes back to the writer to fix. An optional note goes to the reviewer in the PR. Claim for the proof: on a diff with a known defect of that kind, the review finds the defect before the PR opens.
+- [ ] **Dreaming: learn from each day.** Each night, an agent reads the sessions of the day. It finds each correction from the user, each request that the user had to make two times, and each job that the user did more than one time. For each one, it proposes an exact change to a memory file or a skill. It changes no real file. The user reads the proposals in the morning and approves or rejects each one. A mistake then occurs one time, not each week. Claim for the proof: a day with a known correction gives a proposal that would prevent it, and no real file changes.
+- [ ] **Standup: show everything, then pick.** Today the `standup` skill prints the final text, and the user removes lines by hand. In the new version, the user sees every item from the day: commits, PRs, tasks and tickets. The user picks the items to keep, and the result is the final standup text. The scheduled job still works with no user present. Claim for the proof: the user makes the final standup from the full list with picks only, and edits no text.
+- [ ] **Evals: measure each change.** A change to a skill, a prompt or the gate can make `awb` better or worse, and today nothing measures which. An eval is a fixed set of small, real tasks with known good results. Run the set before and after a change, and compare the scores: claims passed, PRs that a person would merge, time and cost. Dreaming proposes changes, and evals show which changes to keep. Claim for the proof: one change to a skill gives a before score and an after score from the same set of tasks.
 
 ## Klaviyo repos (app, fender, k-repo)
 
@@ -69,31 +73,18 @@ The database shows no merged task for these repos. App has 2 done and 3 failed t
 - [ ] **Fender cross-package changes.** `repos/fender.md` names `yarn constraints` and `turbo check-types` for the packages that depend on the changed one. No step runs them. Add them to the `## checks` section of the Fender run file.
 - [ ] **App tests may use the main venv.** The app run file runs `make -s check-worktree-env` before pytest. That check printed "Environment OK" on the main checkout. Claim for the proof, not run: a failing test in the worktree fails the gate.
 - [ ] **Multi-repo session proof.** `plan.md` adds `-C`. No run shows a Sentry issue that ends in a draft PR in `fender` from `~/Klaviyo/Repos`. Do this run by hand and record it.
-- [x] **Fender proof covers one package.** `repos/fender-jest-proof.sh` reads the package from the test import and runs the jest config of that package. A test with no package uses the package of the changed files. The check used a stub `yarn`, not a real Fender checkout. PR 83.
-- [x] **Remove the local paths from the run files.** The shared files use `${AWB_HOME:-$HOME/.awb}/repos`. A test fails on any `/Users/<name>` or `/home/<name>` path. PR 83.
-- [x] **Move the worktree environment into the run file.** `CI=true` and `SKIP_DIRENV_NIX_ENFORCEMENT=true` are in `## setup` and `## test` of the Fender run file. A test fails if either is missing. PR 83.
 
 ## Simplify
 
-- [ ] **Remove the stack limit.** This replaces the earlier decision to keep `awb limit`. The default limit of 2 makes independent stacks wait in a queue. Remove `awb limit`, the `config.json` value and `AWB_MAX_STACKS`, so that every stack starts at once. Claim for the proof: with 4 stacks set, `awb run` on each one starts 4 runs at the same time, and `awb limit` is an unknown command.
 - [ ] **Fix the task time in the playbook.** `packages/cli/playbook.md` says "Each task can take 30 minutes or more". 25 finished tasks have a median attempt time of about 8 minutes (2 to 18 minutes for most, 40 to 68 minutes for 3 tasks). Change the line to the real range, so that agents do not over-plan the wait.
 - [ ] **Use fewer browser claims.** A browser claim builds the app, starts it, and runs a browser writer session, so it is the slowest and most expensive claim. In `skills/feat/SKILL.md` and the playbook, tell the agent to use a `"proof":"test"` claim for any logic, an API result, or a helper. Use a browser claim only for what a user must see on the page. Aim for at most 3 browser claims for each task.
 - [ ] **Prefer fewer, larger tasks.** Each task has a fixed cost: a worktree, the setup, a build for each proof, and a PR. In `skills/feat/SKILL.md`, raise the split limit from "about 6 claims" and tell the agent to merge small tasks that change the same files. Split only when two parts can ship alone. When the parts do not depend on each other, make separate one-task stacks that run in parallel, not one linear stack.
 - [ ] **Make a stack easy to run.** Ideas that stay open:
   - Show one line for each task in the live view: waiting, doing, proving, shipped, failed. Hide the rest.
-- [x] **One task is the default, a stack is the exception.** `awb stack set` prints no stack header for one task. A one-task panel shows the task title, with no progress bar and no stack cost. PR 79.
-- [x] **Make a stack easy to run, ideas 1, 2 and 5.** `awb stack set | awb run --wait` is the one documented path. `AWB_AUTORESUME` is on unless it is `0`. A stopped run prints `to retry it: awb retry <task> --wait`. The idea to remove `awb limit` is rejected, because `awb limit` already stores its value in `config.json`. PR 79.
-- [x] **Put all skills in one folder, and list them in the README.** The plugin and the skills are at the repo root. A test fails when a skill folder has no row in the README table. PR 79.
-- [x] **Make the logging stack optional.** `awb doctor` checks Alloy and Loki only when `AWB_LOKI_URL` or `AWB_ALLOY_URL` is set. With neither, it prints `logging: local files only`. PR 79.
-- [x] **Investigate coverage-based skipping, then keep it or remove it.** Decision: remove it. The skip fired 0 times in 123 gate results, and it saves about 3 seconds of a 176 second attempt. The code is removed, and the full rerun of carried claims stays. See `docs/coverage-skip-decision.md`. PR 82.
 
 ## Proof cost
 
 Video and trace stay on for browser claims, and stay on disk. The gate needs them as evidence. Do not reduce them.
-
-- [x] **Optional limits for the test writer.** `AWB_WRITER_MODEL`, `AWB_WRITER_MAX_TURNS` and `AWB_WRITER_MAX_USD` set the flags of the writer session. With no setting, the writer arguments have no flag. A bad value stops the daemon before any session. PR 78.
-- [x] **Do not repeat the base run for the same test.** `base.json` keeps the result with the hash of the test file and the merge base sha. A second `awb prove` with the same hash does not switch to the base commit. A changed test file runs the base run again. PR 78.
-- [x] **Question: can the writer run count as the proof run?** The test writer spends about 7% of its session time on its own suite runs (113 of 1692 seconds, 38 runs). That share is small, so keep the independent proof run. The count does not cover the browser writer, which used 18982 seconds in 39 sessions. PR 78 measured this.
 
 ## Windows
 
@@ -101,21 +92,6 @@ Video and trace stay on for browser claims, and stay on disk. The gate needs the
   - The unit tests of `paths.ts` run on macOS, Linux and Windows in CI.
   - The e2e tests pass on Windows with no change to the test files.
 - [ ] **Hook processes can open a console window.** Claude Code starts `hook-send.ts` on each tool call (`PreToolUse` and `PostToolUse` with matcher `*`). Our code cannot set `windowsHide` for them. Find out on Windows whether a window opens. If it does, send the events from one long-lived process, or use an HTTP hook, in place of a new `node` process for each call. Keep the draft PR block in `blockReason`. `docs/windows-hook-notes.md` has what the code shows: the hook command uses POSIX quoting, which `cmd.exe` does not read, so a path with a space can break.
-- [x] **Claude writer sessions survive a daemon restart.** `run()` records each child in the leftover file with its start time, and removes it when the child ends. `killLeftovers` ended a `sh -c sleep 120` child after a forced restart. PR 77.
-
-## UI
-
-- [x] **Simplify the UI code.** The UI code is about 150 lines smaller (1568 to 1421), and `e2e/ui.e2e.ts` still passes. PR 81. The line for each part:
-  - Command palette: cut.
-  - Schedule tab: cut. `awb schedule` keeps its function.
-  - `stepStates` and the `State` alias in `select.ts`: cut.
-  - Stacks status filter: keep.
-  - Tasks filters: keep.
-  - PRs view: no change. It has no filter control.
-- [x] **The Stacks State column hides the real status.** The column shows the real task status. With the Closed filter, the row state reads "closed". PR 81.
-- [x] **The Stacks tables have different column widths.** One `colgroup` with a fixed layout fits every table. A test checks the same header position in two tables. PR 81.
-- [x] **Failed-claim actions on the task page.** A failed claim row has "Rewrite this test", its last reason and a video link. The callout has "Retry task" and links to the first failed claim row. PR 81.
-- [x] **Failed claims across tasks.** Skipped. The task page change is enough.
 
 ## A background test-writer agent stalls for 10 minutes and writes no test
 
@@ -145,6 +121,17 @@ Video and trace stay on for browser claims, and stay on disk. The gate needs the
 - The prompt asks for the agent in the foreground and tells the parent to wait for the file of each claim.
 - `eachClaim` runs the writer once for each claim. It retries once when a claim has no test file.
 
+### Found cause: a browser call with no time limit (spend-lens, 2026-12-03)
+
+- Task `e16fd4e5` (spend-lens, `awb/analysis-explore`), claim C6. The writer timed out after 30 minutes in 3 runs and wrote no test. The other 7 claims passed.
+- In each run, the agent called `browser_click` on the "Pivot" radio of a segmented control. In run 3 the call started at 02:38:55 and returned "Connection closed" at 03:08:00. It made no other call in that time.
+- The radio is an `<input type="radio" class="sr-only">` inside a `<label>`. Playwright finds the 1px input, but the label takes the pointer. A `click` or `check` by role retries the actionability check forever. A scratch page shows the same: `getByRole('radio').click({ timeout: 5000 })` times out, and a click on the label text works.
+- The MCP `browser_*` call has no time limit, so one call can use the whole writer limit. This explains at least some of the stalls above. The 8 to 9 minute stalls may be the same cause.
+- [ ] **Put a time limit on each writer browser call.** Start the Playwright MCP server with an action time limit, for example `--timeout-action 15000`, so that a blocked call fails in 15 seconds and the agent can try a different locator. Claim for the proof: a writer on a page with an `sr-only` radio inside a label writes a test in less than 5 minutes.
+- [ ] **Tell the writer how to use a hidden input.** In the writer prompt: when a click on a radio or a checkbox fails, click its label text.
+- [ ] **Log a long tool call.** When one writer tool call takes more than 2 minutes, write a warning to `awb logs` with the tool name and the target. The gate row now says only "timeout after 30 min".
+- The app fix is in spend-lens: the `Segmented` input covers its label with `opacity: 0`, not `sr-only`.
+
 ### Next steps
 
 1. Rerun the pilot from the worktree code and check that no claim ends with "no test file".
@@ -154,16 +141,12 @@ Video and trace stay on for browser claims, and stay on disk. The gate needs the
 
 ## Open requests from the `awb prove` session
 
-Already on `main`: the trace-only gate rule, one writer run for each claim (`eachClaim`), and the client keep-alive (the daemon sends an empty line every 30 seconds, and the client skips empty lines). The `readHint` side channel is removed.
-
 ### Ideas that wait for a pilot rerun
 
 These ideas have no proof yet. Do not merge them before a real run shows that they help.
 
 - [ ] **Run the generator in the foreground.** A prompt rule that says "call the generator in the foreground and wait for it". Test run A2 stalled in no way with background mode, so the rule may not help.
 - [ ] **Retry a claim that has no test file.** `eachClaim` takes a check for the test file. It runs the writer once more and then ends with "no test file". A stalled run costs about 10 minutes and 2 USD, so each retry is expensive.
-- [ ] **Browser claims need only a trace.** The rule is on `main`. It conflicts with "Video and trace stay on" in "Proof cost". Decide which text wins, and edit the other. The old gate test cases for "no video" still exist on `main`.
-- [x] **Client keep-alive test.** A proof run of 321 seconds ended with the gate result in the client output, with and without keep-alive bytes. The "body timeout" and "writer times out" items in "Proof run" are marked done. PR 78.
 
 ### Not done
 
