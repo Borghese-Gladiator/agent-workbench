@@ -46,6 +46,7 @@ for (const [name, input, reason, failed] of [
     ["C2"],
   ],
   ["no trace", base([spec("C1: a", {}, ["video"]), spec("C2: b")]), "no video or trace", ["C1"]],
+  ["no video", base([spec("C1: a"), spec("C2: b", {}, ["trace"])]), "no video or trace", ["C2"]],
   ["the commit changed", base(good, { head: "def" }), "commit changed since the run started", ["C1", "C2"]],
   ["dirty source", base(good, { dirty: true }), "source has uncommitted changes", ["C1", "C2"]],
   ["a test file changed", base(good, { testHashNow: "x" }), "a test file changed after the run started", ["C1", "C2"]],
