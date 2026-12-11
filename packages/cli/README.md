@@ -82,7 +82,7 @@ How the runner works:
 |---|---|---|
 | `AWB_HOME` | `~/.awb` | The folder of the daemon, the database, the logs and the task folders. |
 | `AWB_PORT` | a free port | The daemon port. |
-| `AWB_MAX_STACKS` | 2 (max 5) | The default number of stacks that run at the same time. `awb limit <n>` overrides it and keeps the value in `AWB_HOME/config.json`. |
+| `AWB_MAX_STACKS` | 2 (max 5) | The default number of stacks that run at the same time. `awb limit <n>` overrides it and keeps the value in `AWB_HOME/config.json`. The maximum is 5, because each stack runs its own build, test workers and Claude sessions, and 10 at once hung the machine. |
 | `AWB_AUTORESUME` | on | Set to `0` to keep a run stopped when the daemon starts again. By default, every run that a restart stopped starts again from its first waiting task. |
 | `AWB_TASK_TIMEOUT_MIN` | 45 | The time limit of a task session. |
 | `AWB_WRITER_TIMEOUT_MIN` | 30 | The time limit of the test writer. In a task session, it gets only the time left. |
