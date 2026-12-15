@@ -122,31 +122,9 @@ git checkout <fix sha>    # the test passes
 
 ## 10. Create a ticket
 
-If the repo PR template asks for a ticket link (the `app` template asks for a Linear link), find a ticket for the error first. Search with `mcp__linear-server__list_issues` for the Sentry issue ID. If a ticket exists, use its link and go to step 11.
+If the repo PR template asks for a ticket link (the `app` template asks for a Linear link), get a ticket for the error. Follow "Linear tickets" in the playbook. Search with the Sentry short id. Fill the template from the proof file, and put the Sentry link in Resources.
 
-If no ticket exists, create one with `mcp__linear-server__save_issue`. Do not ask the user for the team, the project, or approval. Use team `Advanced Reporting`, project `Advanced Reporting Bugs and Tech Debt`, state `Backlog`, and `assignee: "me"`. Use a different team or project only when the user named one. Fill each section from the proof file with this template. Put the Sentry link in Resources. Then show the ticket link to the user, and use it in the PR body.
-
-```md
-## Description
-
-## Acceptance Criteria
-
-## Implementation/Design
-
-## Monitoring
-
-## Other
-
-## Resources
-```
-
-## 11. After the PR opens
-
-Open the PR only as a draft (`gh pr create --draft`). Then confirm it: `gh pr view <number> --json isDraft` must give `true`.
-
-Find each ticket that the PR body links (for example `Fixes https://linear.app/klaviyo/issue/ADV2-896/...`). For each Linear ticket, set the status to "In Progress" with `mcp__linear-server__save_issue` (`id`, `state: "In Progress"`). Do not change a ticket that is already `started`, `completed` or `canceled`. Check the current status first with `mcp__linear-server__get_issue`. If the team has no "In Progress" status, tell the user, and do not pick a different status.
-
-## 12. Report
+## 11. Report
 
 Give the user: the result (fixed, skipped or not reproduced), the branch, the two commit SHAs, the proof file path, and the before and after output in short form.
 
@@ -162,7 +140,7 @@ If the user asks for a PR, ship the branch with `awb ship`. Do not run `gh pr cr
 3. Run `awb prove`. A separate session writes its own test from the claim. The gate runs that test on the base commit and on your fix. The claim passes only when the test fails on the base and passes on the fix.
 4. If the claim fails, fix the code, commit, and run `awb prove` again. Do not edit the proof tests.
 5. Run `awb ship`. It opens the draft PR.
-6. Do step 11.
+6. Do the steps in "After `awb ship`" in the playbook.
 
 Never run `gh pr ready`, and never request reviewers.
 
