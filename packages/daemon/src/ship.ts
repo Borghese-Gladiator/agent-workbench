@@ -234,7 +234,7 @@ function ownersOf(worktree: string, files: string[]): string[] {
   return [...owners];
 }
 
-export type ShipResult = { url: string; number: number; gate: GateResult; table: string };
+export type ShipResult = { url: string; number: number; gate: GateResult; table: string; body: string };
 
 export async function ship(task: Task, worktree: string, runMdText: string, log: (l: string) => void, stackTasks: Task[] = [], output: string | null = null, changesText: string | null = null): Promise<ShipResult> {
   if (!task.branch || !task.base) throw new ShipRefused(`task ${task.id} has no branch or base`);
@@ -301,9 +301,10 @@ export async function ship(task: Task, worktree: string, runMdText: string, log:
 
   const shotUrls = await uploadScreenshots(worktree, shots, pr!.number, log);
   const bodyFile = join(folder, "proof", "pr-body.md");
-  writeFileSync(bodyFile, body(shotUrls, pr!.number));
+  const finalBody = body(shotUrls, pr!.number);
+  writeFileSync(bodyFile, finalBody);
   await gh(worktree, "pr", "edit", String(pr!.number), "--body-file", bodyFile);
-  return { url: pr!.url, number: pr!.number, gate, table };
+  return { url: pr!.url, number: pr!.number, gate, table, body: finalBody };
 }
 
 async function uploadScreenshots(worktree: string, shots: Record<string, Shot>, pr: number, log: (l: string) => void): Promise<Record<string, Shot>> {

@@ -205,6 +205,15 @@ export function TaskView({ d, id, tab }: { d: Data; id: string; tab: string }) {
         ${g ? html` <span class="muted">· last gate</span> <${Pass} pass=${g.pass} />` : html` <span class="muted">· no gate has run</span>`}</p>
       ${t.writer_end ? html`<p class="muted">Test writer ended: <span class=${t.writer_end.startsWith("success") ? "PASS" : "FAIL"}>${t.writer_end}</span></p>` : null}
     </section>
+    ${t.code_reviews?.length ? html`<h2>Code review</h2>${t.code_reviews.map((r: Json) => html`<section class="panel">
+      <p><a href=${t.pr_url ?? r.url} target="_blank">${r.url}</a> <span class="muted">· ${r.state}</span>
+        ${r.fix_commit ? html` <span class="muted">· fix commit</span> <span class="mono">${r.fix_commit.slice(0, 7)}</span>` : null}</p>
+      ${r.error ? html`<${Failure} text=${r.error} />` : null}
+      ${r.findings.length
+        ? html`<table><thead><tr><th>Location</th><th>Note</th><th>Alternative</th><th>Real problem</th></tr></thead>
+            <tbody>${r.findings.map((f: Json) => html`<tr><td class="mono nowrap">${f.file}:${f.line}</td><td>${f.summary}</td><td>${f.alternative}</td><td>${f.real ? "yes" : "no"}</td></tr>`)}</tbody></table>`
+        : html`<p class="muted">${r.state === "running" ? "The review is running." : "No review notes."}</p>`}
+    </section>`)}` : null}
     <h2>Claims</h2>
     ${t.claims.map((c: Json) => html`<${ClaimRow} key=${c.id} c=${c} r=${rows.find((x) => x.id === c.id)} t=${t} reload=${load} />`)}
     <details><summary>Proof tests (${t.specs.length})</summary>

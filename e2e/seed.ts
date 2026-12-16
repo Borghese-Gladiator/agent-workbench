@@ -87,4 +87,18 @@ migrateReviews(store.db);
 store.db
   .prepare("INSERT INTO reviews (id, url, state, started_at, ended_at, findings) VALUES (?, ?, 'done', ?, ?, ?)")
   .run("seed-review", "https://github.com/acme/app/pull/1", "2026-01-01T10:00:00.000Z", "2026-01-01T10:05:00.000Z", JSON.stringify([{ file: "src/a.py", line: 10, summary: "Off-by-one in the page count" }]));
+
+const donePr = "https://github.com/acme/seed/pull/7";
+stacks.setPr(done.id, 7, donePr);
+store.db
+  .prepare("INSERT INTO reviews (id, url, task_id, state, started_at, ended_at, findings, fix_commit) VALUES (?, ?, ?, 'done', ?, ?, ?, ?)")
+  .run(
+    "seed-ship-review",
+    donePr,
+    done.id,
+    "2026-01-01T11:00:00.000Z",
+    "2026-01-01T11:10:00.000Z",
+    JSON.stringify([{ file: "src/app.ts", line: 12, summary: "The empty list is not handled", alternative: "Return early when the list is empty", real: true }]),
+    "abc1234",
+  );
 store.close();
