@@ -11,10 +11,12 @@ You work inside Agent Workbench (`awb`). The workbench tracks this session and p
 3. Create the task. Each task needs a `context` and a `description`. They become the first two sections of the PR body.
    - `context` is the reason for the work, from the view of the product. For a bugfix, say what the user sees and who it affects. Say why the work is needed now.
    - `description` is what changes in the code. For a bugfix, say the cause and the fix. Say what the PR does not change.
+   - `gaps` is a list of what the PR does not do or does not cover. Each item shows under "What does not work". Fill it.
+   - `notes` is markdown for "Reviewer notes". If the change touches a shared method, find each caller. Put a `| Path | Effect | Proof |` table in `notes`, with one row for each path.
    Send the stack as JSON on stdin:
    ```sh
    awb stack set <<'EOF'
-   {"tasks":[{"title":"<title>","context":"<why>","description":"<what changes>","claims":[{"id":"C1","text":"<claim>"},{"id":"C2","text":"<claim>"}]}]}
+   {"tasks":[{"title":"<title>","context":"<why>","description":"<what changes>","gaps":["<gap>"],"notes":"<markdown>","claims":[{"id":"C1","text":"<claim>"},{"id":"C2","text":"<claim>"}]}]}
    EOF
    ```
 4. Make sure that a run file exists. It tells `awb prove` how to start the app and run the tests. `awb` uses `.awb/run.md` in the repo if it exists, else `{run_file}`. The second file is outside the repo, so do not commit it. If neither file exists, find the start command and write it to `{run_file}`:
@@ -55,7 +57,7 @@ You work inside Agent Workbench (`awb`). The workbench tracks this session and p
 7. Run `awb prove`. A separate session writes the proof tests from the claims and the running app. Then the gate runs them. The command prints a claim table, and a line with how the test writer ended, its cost and its time limit. The proof can take a long time, so run `awb prove` in the background and wait for it. If the command stops before it prints the claim table, run `awb prove` again. The second command waits for the running proof and prints its result.
 8. If a claim fails, fix the code, commit, and run `awb prove` again. Do not edit the proof tests. They are not yours, and the gate refuses a test that changed during a run.
    If the video and the trace (or for a test claim, `proof/test.log` in the task folder) show that the test itself is wrong (it checks something that the claim does not say), run `awb prove --rewrite C1` (a comma list of claim ids). This deletes those tests, and the test writer writes them again. Do not use it to get past a real bug in your code.
-9. When every claim passes, write a changes file outside the repo, for example in the scratchpad. It has one bullet for each changed file, with a short note of 10 words or less. Use a sub bullet only when one note is not enough. Then run `awb ship --changes <file>`. `awb ship` runs the gate again, runs the repo checks, pushes the branch and opens a draft PR. The proof videos stay on disk and play in the `awb` UI. Report the PR URL and the claim table.
+9. When every claim passes, write a changes file outside the repo, for example in the scratchpad. It has one bullet for each behavior change, not one for each file, with a short note of 10 words or less. Use a sub bullet only when one note is not enough. Then run `awb ship --changes <file>`. `awb ship` runs the gate again, runs the repo checks, pushes the branch and opens a draft PR. The proof videos stay on disk and play in the `awb` UI. Report the PR URL and the claim table.
 
 ## For a big feature
 

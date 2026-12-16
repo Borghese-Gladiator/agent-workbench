@@ -116,6 +116,16 @@ test("validation trims the context and the description", () => {
   assert.equal(t.description, "what");
 });
 
+test("gaps and notes are validated, stored, and default to empty", () => {
+  const base = { title: "t", context: "c", description: "d", claims: [{ id: "C1", text: "x" }] };
+  assert.throws(() => validateTasks([{ ...base, gaps: ["ok", " "] }]), StackError);
+  assert.throws(() => validateTasks([{ ...base, notes: 3 }]), StackError);
+  const s = setup();
+  const { stack } = s.set({ ...where, tasks: validateTasks([{ ...base, gaps: [" no CSV "], notes: "| Path |" }, base]) });
+  assert.deepEqual([stack.tasks[0].gaps, stack.tasks[0].notes], [["no CSV"], "| Path |"]);
+  assert.deepEqual([stack.tasks[1].gaps, stack.tasks[1].notes], [[], ""]);
+});
+
 test("attempts and gate results are kept for each try", () => {
   const s = setup();
   const { stack } = s.set({ ...where, tasks: [task()] });
