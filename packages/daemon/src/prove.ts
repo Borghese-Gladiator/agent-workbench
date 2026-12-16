@@ -36,7 +36,7 @@ export default defineConfig({
   outputDir: ${JSON.stringify(outputDir)},
   timeout: 60_000,
   reporter: [["list"], ["json", { outputFile: ${JSON.stringify(outputFile)} }]],
-  use: { baseURL: ${JSON.stringify(url)}, video: "on", trace: "on", screenshot: "on" },
+  use: { baseURL: ${JSON.stringify(url)}, actionTimeout: 15000, video: "on", trace: "on", screenshot: "on" },
 });
 `;
 }

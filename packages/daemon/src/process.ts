@@ -133,7 +133,7 @@ export function killChildren(): number {
 
 export type RunResult = { code: number; out: string; stdout?: string; timedOut: boolean };
 
-export function run(cmd: string, args: string[], cwd: string, input?: string, timeoutMs = 0, signal?: AbortSignal): Promise<RunResult> {
+export function run(cmd: string, args: string[], cwd: string, input?: string, timeoutMs = 0, signal?: AbortSignal, onStdout?: (d: string) => void): Promise<RunResult> {
   return new Promise((resolve) => {
     const child = spawn(cmd, args, { cwd, stdio: ["pipe", "pipe", "pipe"], env: process.env, detached: true, shell: needsShell(cmd), ...hide });
     if (child.pid) {
@@ -156,7 +156,7 @@ export function run(cmd: string, args: string[], cwd: string, input?: string, ti
     signal?.addEventListener("abort", kill, { once: true });
     let out = "";
     let stdout = "";
-    child.stdout.on("data", (d) => ((out += d), (stdout += d)));
+    child.stdout.on("data", (d) => ((out += d), (stdout += d), onStdout?.(String(d))));
     child.stderr.on("data", (d) => (out += d));
     child.on("error", (e) => {
       if (child.pid) forget(child.pid);
