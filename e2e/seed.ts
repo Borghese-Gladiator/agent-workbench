@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { openStore } from "../packages/daemon/src/store.ts";
 import { createStacks, migrateStacks } from "../packages/daemon/src/stacks.ts";
+import { migrateReviews } from "../packages/daemon/src/review.ts";
 
 const home = process.argv[2];
 if (!home) throw new Error("usage: node e2e/seed.ts <folder>");
@@ -81,4 +82,9 @@ const { stack: shipped } = stacks.set({
 });
 stacks.setStatus(shipped.tasks[0].id, "merged");
 stacks.setStatus(shipped.tasks[1].id, "closed");
+
+migrateReviews(store.db);
+store.db
+  .prepare("INSERT INTO reviews (id, url, state, started_at, ended_at, findings) VALUES (?, ?, 'done', ?, ?, ?)")
+  .run("seed-review", "https://github.com/acme/app/pull/1", "2026-01-01T10:00:00.000Z", "2026-01-01T10:05:00.000Z", JSON.stringify([{ file: "src/a.py", line: 10, summary: "Off-by-one in the page count" }]));
 store.close();
