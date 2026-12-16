@@ -10,7 +10,7 @@ The daemon has two stacks. The first is in repo /tmp/seed-repo with two tasks. "
 ```sh
 node --disable-warning=ExperimentalWarning e2e/seed.ts {seed}
 ```
-key: e2e/seed.ts packages/daemon/src/store.ts packages/daemon/src/stacks.ts packages/daemon/src/review.ts
+key: e2e/seed.ts packages/daemon/src/store.ts packages/daemon/src/stacks.ts
 
 ## start
 ```sh
