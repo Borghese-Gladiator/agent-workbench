@@ -1,0 +1,4 @@
+- Commit and push with `--no-verify` (`git commit --no-verify`, `git push --no-verify`), in the main checkout and in every worktree. The hooks are too slow. Do not ask about it.
+- A new worktree needs its own venv. Run `make worktree-setup` once, with the direnv env. Do not use the venv of the main checkout: its packages can be older than the branch. Follow the `app` gotcha in the `awb:worktrees` skill.
+- Do not write `.awb/run.md` or any other awb file in this repo.
+- The proof run starts with `make -s check-worktree-env`. If it fails, the worktree venv does not match this checkout. Run `direnv exec . make pip-install` and run the proof again.

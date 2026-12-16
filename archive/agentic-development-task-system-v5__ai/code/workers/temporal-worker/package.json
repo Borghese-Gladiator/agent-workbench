@@ -1,0 +1,44 @@
+{
+  "name": "@awb/temporal-worker",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run --pool=forks",
+    "predev": "pnpm --filter @awb/workflow run build",
+    "dev": "tsx watch src/index.ts",
+    "start": "node dist/index.js"
+  },
+  "dependencies": {
+    "@awb/agent-gateway": "workspace:*",
+    "@awb/capability-broker": "workspace:*",
+    "@awb/config": "workspace:*",
+    "@awb/database": "workspace:*",
+    "@awb/domain": "workspace:*",
+    "@awb/evidence": "workspace:*",
+    "@awb/execution": "workspace:*",
+    "@awb/github": "workspace:*",
+    "@awb/planning": "workspace:*",
+    "@awb/policy": "workspace:*",
+    "@awb/qa": "workspace:*",
+    "@awb/repository": "workspace:*",
+    "@awb/repository-memory": "workspace:*",
+    "@awb/review": "workspace:*",
+    "@awb/telemetry": "workspace:*",
+    "@awb/verification": "workspace:*",
+    "@awb/workspace": "workspace:*",
+    "@awb/workflow": "workspace:*",
+    "@temporalio/activity": "^1.11.7",
+    "@temporalio/worker": "^1.11.7",
+    "@octokit/rest": "^21.0.2"
+  },
+  "devDependencies": {
+    "typescript": "^5.7.2",
+    "tsx": "^4.19.2",
+    "vitest": "^2.1.8",
+    "@types/node": "^24.0.0",
+    "@temporalio/testing": "^1.11.7"
+  }
+}
