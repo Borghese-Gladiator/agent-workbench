@@ -26,53 +26,52 @@ const body = (over: Partial<Parameters<typeof prBody>[0]> = {}) =>
     changes: "- `board.ts`: add the scoreboard",
     claims,
     gate,
-    tests: "`playwright test`",
-    specs: [
-      { name: "c1.spec.ts", text: "test('C1: x', () => {});\n" },
-      { name: "c2.spec.ts", text: "test('C2: y', () => {});\n" },
-    ],
+    runs: [{ claim: "C1", cmd: "npx playwright test c1.spec.ts", out: "ok 1 c1.spec.ts" }],
     ...over,
   });
+const section = (b: string, name: string) => b.slice(b.indexOf(`## ${name}`), b.indexOf("\n## ", b.indexOf(`## ${name}`) + 3));
 
-test("PR body: one short checklist line for each claim, with no claim ids or run command", () => {
-  const b = body();
-  assert.match(b, /## Test Plan\n\nEach test below passes on this branch\.\n\n- \[x\] Shows \| X wins\n- \[x\] Counts draws\n/);
-  const plan = b.slice(b.indexOf("## Test Plan"), b.indexOf("<details>"));
-  assert.doesNotMatch(plan, /C1|C2|`playwright test`/);
-});
-
-test("PR body: a claim with a short line shows the short line, not the full text", () => {
+test("PR body: What works lists each passed claim by its short line, with no claim ids", () => {
   const b = body({ claims: [{ id: "C1", text: "Shows | X wins", short: "Leader shows" }, claims[1]] });
-  assert.match(b, /- \[x\] Leader shows\n- \[x\] Counts draws\n/);
-  assert.doesNotMatch(b.slice(b.indexOf("## Test Plan"), b.indexOf("<details>")), /X wins\n/);
+  assert.match(section(b, "What works"), /- Leader shows\n- Counts draws/);
+  assert.doesNotMatch(b, /\bC\d+\b/);
 });
 
-test("PR body: a failed claim is an open box with its reasons", () => {
+test("PR body: What does not work lists the gaps and the failed claims, else says no known gaps", () => {
+  assert.match(section(body(), "What does not work"), /- No known gaps\./);
   const bad = { ...gate, rows: [{ ...gate.rows[0], status: "FAIL" as const, reasons: ["not passed"] }, gate.rows[1]] };
-  const b = body({ gate: bad });
-  assert.match(b, /- \[ \] Shows \| X wins \(failed: not passed\)/);
+  const s = section(body({ gate: bad, gaps: ["No CSV export"] }), "What does not work");
+  assert.match(s, /- Shows \| X wins \(not proven\)\n- No CSV export/);
 });
 
-test("PR body: the base run strategy line and the checks go in the test plan", () => {
-  const b = body({ counts: { suites: 3, tests: 42 }, baseRan: true, checks: [{ cmd: "npm run lint", code: 0, out: "" }, { cmd: "npm test", code: 0, out: "" }] });
-  assert.match(b, /## Test Plan\n\nEach test below fails on the base branch \(old behavior\) and passes on this branch\.\n\n/);
-  assert.doesNotMatch(b, /3 suites, 42 tests/);
-  assert.match(b, /- \[x\] `npm run lint` passed\./);
-  assert.match(b, /- \[x\] `npm test` passed\./);
+test("PR body: the Test Plan shows each run as a command block and an output block, and counts the rest", () => {
+  const b = body({ baseRan: true, checks: [{ cmd: "npm run lint", code: 0, out: "" }] });
+  const plan = section(b, "Test Plan");
+  assert.match(plan, /fails on the base branch/);
+  assert.match(plan, /````\nnpx playwright test c1\.spec\.ts\n````\n\n````\nok 1 c1\.spec\.ts\n````/);
+  assert.match(plan, /1 more check passes in the same run\./);
+  assert.doesNotMatch(plan, /npm run lint/);
+  assert.match(section(b, "Checklist"), /- \[x\] Lint passes \(`npm run lint` passed\)/);
 });
 
-test("PR body: the ticket goes in the first line, and the body has no claim id table", () => {
+test("PR body: the checklist is different for each kind of repo, and ticks only proven boxes", () => {
+  const lists = ["app", "fender", "k-repo", "other"].map((repo) => section(body({ repo }), "Checklist"));
+  assert.equal(new Set(lists).size, 4);
+  const fender = (checks: { cmd: string; code: number; out: string }[]) => section(body({ repo: "fender", checks }), "Checklist");
+  assert.match(fender([{ cmd: "yarn lint {files}", code: 0, out: "" }]), /- \[x\] Lint passes \(`yarn lint \{files\}` passed\)/);
+  assert.match(fender([]), /- \[ \] Lint passes\n/);
+  for (const l of fender([]).split("\n").filter((l) => l.startsWith("- [x]"))) assert.match(l, /\(.+(pass|passed)\)$/);
+});
+
+test("PR body: the ticket goes in the first line, and the body has no Test Code block", () => {
   const b = body({ ticket: "PERS-3274" });
   assert.match(b, /^Linear: \[PERS-3274\]\(https:\/\/linear\.app\/klaviyo\/issue\/PERS-3274\)\n\n## Context/);
-  assert.doesNotMatch(b, /\| Feature \| Video \||\| Claim \|/);
+  assert.doesNotMatch(b, /Test Code<|\| Claim \|/);
 });
 
-test("PR body: reviewer notes name the trade-offs and the owners", () => {
-  const b = body({ tradeoffs: ["New dependency `left-pad` in `package.json`."], owners: ["@klaviyo/pls"] });
-  assert.match(b, /## Reviewer notes\n\n- New dependency `left-pad` in `package\.json`\.\n- Needs approval from @klaviyo\/pls\.\n\n<details>/);
-});
-
-test("PR body: no Reviewer notes section when there are no notes", () => {
+test("PR body: reviewer notes name the trade-offs, the owners and the task notes", () => {
+  const b = body({ tradeoffs: ["New dependency `left-pad` in `package.json`."], owners: ["@klaviyo/pls"], notes: "| Path | Effect | Proof |\n| --- | --- | --- |" });
+  assert.match(b, /## Reviewer notes\n\n- New dependency `left-pad` in `package\.json`\.\n- Needs approval from @klaviyo\/pls\.\n\n\| Path \| Effect \| Proof \|/);
   assert.doesNotMatch(body(), /Reviewer notes/);
 });
 
@@ -81,21 +80,13 @@ test("PR body: the screenshots table has a before and an after column", () => {
   assert.match(b, /## Screenshots\n\n\| Before \| After \|\n\| --- \| --- \|\n\| !\[C1 before\]\(https:\/\/x\/C1-base\.png\) \| !\[C1 after\]\(https:\/\/x\/C1-head\.png\) \|\n\| none \| !\[C2 after\]\(https:\/\/x\/C2-head\.png\) \|/);
 });
 
-test("PR body: a browser claim with no screenshot gets an open reviewer line", () => {
-  const b = body();
-  assert.match(b, /- \[ \] Reviewer: "Shows \| X wins" has no screenshot\. Open the task view in the awb UI and play its video\./);
-  assert.match(b, /- \[ \] Reviewer: "Counts draws" has no screenshot\./);
+test("PR body: a browser claim with no screenshot gets an open checklist line", () => {
+  assert.match(section(body(), "Checklist"), /- \[ \] "Shows \| X wins" has no screenshot\./);
   assert.doesNotMatch(body({ shots: { C1: { head: "h" }, C2: { head: "h" } } }), /has no screenshot/);
 });
 
 test("PR body: Context, PR Description and Changes come first, in that order", () => {
-  const b = body();
-  assert.match(b, /^## Context\n\nPlayers cannot see who leads over many games\.\n\n## PR Description\n\nAdds a session scoreboard to the page\.\n\n#### Changes\n\n- `board\.ts`: add the scoreboard\n\n## Test Plan/);
-});
-
-test("PR body: no How it was run block, and no local path", () => {
-  const b = body();
-  assert.doesNotMatch(b, /How it was run|\/h\/tasks/);
+  assert.match(body(), /^## Context\n\nPlayers cannot see who leads over many games\.\n\n## PR Description\n\nAdds a session scoreboard to the page\.\n\n#### Changes\n\n- `board\.ts`: add the scoreboard\n\n## What works/);
 });
 
 test("PR body: Test Code Output shows only when the author gives output", () => {
@@ -115,23 +106,13 @@ test("PR body: a stack of more than one task shows the merge order, open", () =>
   assert.match(b, /<details open><summary><b>PR Merge Order<\/b><\/summary>/);
   assert.match(b, /\| 1 \| #11 \| Base \\\| layout \|\n\| 2 \| #12 \(this PR\) \| Carousel \|\n\| 3 \| not shipped \| Completed state \|/);
   assert.ok(b.indexOf("PR Merge Order") < b.indexOf("Test Plan"));
+  assert.doesNotMatch(withStack([{ title: "Only", pr: 5, current: true }]), /PR Merge Order/);
 });
 
-test("PR body: one task, no merge order", () => {
-  const b = withStack([{ title: "Only", pr: 5, current: true }]);
-  assert.doesNotMatch(b, /PR Merge Order/);
-});
-
-test("PR body: a test claim shows its text, and gets no missing-screenshot line", () => {
-  const b = prBody({
-    title: "Engine", context: "c", description: "d", changes: "- `a.ts`",
-    claims: [{ id: "C1", text: "replans", proof: "test" }],
-    gate: { ...gate, rows: [{ id: "C1", tests: 1, status: "PASS", reasons: [], videos: [], traces: [] }] },
-    tests: "`npm test`",
-    specs: [{ name: "c1.test.ts", text: "" }],
-  });
-  assert.match(b, /- \[x\] replans\n/);
-  assert.doesNotMatch(b, /has no screenshot/);
+test("PR body: the pr-169548 fixture gives a short body", () => {
+  const b = prBody(JSON.parse(readFileSync(join(import.meta.dirname, "fixtures", "pr-169548.json"), "utf8")));
+  assert.doesNotMatch(b, /\bC\d+\b|Test Code/);
+  assert.ok(b.split("\n").length < 90, `${b.split("\n").length} lines`);
 });
 
 test("ticketOf takes the first Linear id from the title, the context and the description", () => {

@@ -14,6 +14,7 @@ import { killChildren } from "./prove.ts";
 import { killLeftovers, setLeftoverFile } from "./process.ts";
 import { writerLimits } from "./writer.ts";
 import { createScheduler, migrateJobs, scheduleRoutes } from "./schedule.ts";
+import { createReviews, reviewRoutes } from "./review.ts";
 
 export async function startDaemon(home: string) {
   mkdirSync(home, { recursive: true });
@@ -61,6 +62,9 @@ export async function startDaemon(home: string) {
     },
   );
   const limits = writerLimits(process.env);
+  const reviews = createReviews(store.db, { claude: process.env.AWB_REVIEW_CLAUDE || "claude", cwd: realpathSync(home), timeoutMin: Number(process.env.AWB_REVIEW_TIMEOUT_MIN || 30), log });
+  const lostReviews = reviews.recover();
+  if (lostReviews) log("warn", "review", "recover", { reviews: lostReviews, reason: "the daemon restarted while a review ran" });
   const routes = taskRoutes(
     stacks,
     {
@@ -74,13 +78,19 @@ export async function startDaemon(home: string) {
     store.db,
     log,
     logDir,
+    reviews,
   );
   migrateJobs(store.db);
   const scheduler = createScheduler(home, store.db, log);
   const stale = scheduler.recover();
   if (stale) log("warn", "schedule", "recover", { runs: stale, reason: "the daemon restarted while a job ran" });
   const jobRoutes = scheduleRoutes(scheduler);
-  const server = createApp(store, { home, startedAt, log }, async (req, res, url, body) => (await routes(req, res, url, body)) || jobRoutes(req, res, url, body));
+  const codeReviews = reviewRoutes(reviews);
+  const server = createApp(
+    store,
+    { home, startedAt, log },
+    async (req, res, url, body) => (await routes(req, res, url, body)) || (await jobRoutes(req, res, url, body)) || codeReviews(req, res, url, body),
+  );
   await new Promise<void>((resolve, reject) => server.once("error", reject).listen(Number(process.env.AWB_PORT || 0), "127.0.0.1", resolve));
   const port = (server.address() as AddressInfo).port;
   const sync = setInterval(

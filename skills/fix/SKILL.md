@@ -134,12 +134,13 @@ If the user asks for a PR, ship the branch with `awb ship`. Do not run `gh pr cr
 2. Create a task with one test claim. Send it on stdin to `awb stack set`:
    ```sh
    awb stack set <<'EOF'
-   {"tasks":[{"title":"fix: <what changed> (<SHORT-ID>)","context":"<what the user sees, who it affects, the Sentry link>","description":"<the cause, the fix, and what the PR does not change>","claims":[{"id":"C1","proof":"test","text":"<the input of the event> no longer raises <exception type> in <function>"}]}]}
+   {"tasks":[{"title":"fix: <what changed> (<SHORT-ID>)","context":"<what the user sees, who it affects, the Sentry link>","description":"<the cause, the fix, and what the PR does not change>","gaps":["<what the fix does not cover>"],"notes":"| Path | Effect | Proof |\n| --- | --- | --- |\n| <caller> | <effect> | <test or claim> |","claims":[{"id":"C1","proof":"test","text":"<the input of the event> no longer raises <exception type> in <function>"}]}]}
    EOF
    ```
+   Fill `gaps`. Each item shows under "What does not work" in the PR body. If the fix touches a shared method, find each caller with `grep`. Put a `| Path | Effect | Proof |` table in `notes`, with one row for each path. The table shows under "Reviewer notes".
 3. Run `awb prove`. A separate session writes its own test from the claim. The gate runs that test on the base commit and on your fix. The claim passes only when the test fails on the base and passes on the fix.
 4. If the claim fails, fix the code, commit, and run `awb prove` again. Do not edit the proof tests.
-5. Run `awb ship`. It opens the draft PR.
+5. Write a changes file outside the repo, with one bullet for each behavior change, not one for each file. Run `awb ship --changes <file>`. It opens the draft PR.
 6. Do the steps in "After `awb ship`" in the playbook.
 
 Never run `gh pr ready`, and never request reviewers.
