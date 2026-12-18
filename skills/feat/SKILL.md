@@ -81,9 +81,12 @@ Each task needs a `context` and a `description`. They become the first two secti
 - `context`: why the work is needed, from the view of the user.
 - `description`: what changes in the code, and what the PR does not change.
 
+- `gaps`: a list of what the PR does not do or does not cover. Each item becomes a bullet under "What does not work". Fill it. An empty list says "No known gaps".
+- `notes`: markdown for "Reviewer notes". If the change touches a shared method, find each caller with `grep`. Put a `| Path | Effect | Proof |` table in `notes`, with one row for each path.
+
 ```sh
 awb stack set <<'EOF'
-{"tasks":[{"title":"feat: <what the user can do>","context":"<why>","description":"<what changes>","claims":[{"id":"C1","text":"<claim>"}]}]}
+{"tasks":[{"title":"feat: <what the user can do>","context":"<why>","description":"<what changes>","gaps":["<what it does not cover>"],"notes":"| Path | Effect | Proof |\n| --- | --- | --- |\n| <caller> | <effect> | <test or claim> |","claims":[{"id":"C1","text":"<claim>"}]}]}
 EOF
 ```
 
@@ -116,8 +119,9 @@ To link the PRs, each task needs a Linear ticket. Create the tickets before `awb
 
 ## 9. Ship
 
-1. Run `awb ship`. It opens the draft PR.
-2. Do the steps in "After `awb ship`" in the playbook.
+1. Write a changes file outside the repo. Write one bullet for each behavior change, not one for each file.
+2. Run `awb ship --changes <file>`. It opens the draft PR.
+3. Do the steps in "After `awb ship`" in the playbook.
 
 Never run `gh pr create` or `gh pr ready`. Never request reviewers. Never edit the PR body after `awb ship`.
 
