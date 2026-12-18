@@ -68,7 +68,11 @@ If a claim is about logic that a page does not show, add `"proof":"test"` to it.
 
 If the feature adds or changes a UI, read `build-ui.md` in the folder of this skill first, and follow it. It sets the stack, the default theme and the PWA claims. Add those claims to the task.
 
-If the feature needs more than about 6 claims, or more than one session of work, split it into a stack of tasks. Each task must stand alone. Write the tasks from the bottom up. Follow "For a big feature" in the playbook.
+Use a `"proof":"test"` claim for logic, an API result or a helper. A test claim is faster and costs less than a browser claim. Use a browser claim only for what a user must see. Aim for at most 3 browser claims for each task.
+
+Each task pays a fixed cost (worktree, setup, build, PR). Merge small tasks that change the same files into one task. Split only when two parts can ship alone. If the parts do not depend on each other, make the parts separate one-task stacks, so that they run in parallel.
+
+If the feature needs more than about 10 claims, or more than one session of work, split it into a stack of tasks. Each task must stand alone. Write the tasks from the bottom up. Follow "For a big feature" in the playbook.
 
 ## 6. Create the task
 
