@@ -140,6 +140,15 @@ Start or stop the Loki, Alloy and Grafana stack. It reads the logs of AWB_HOME.
 
   up     Start the stack. This needs Docker.
   down   Stop the stack.`,
+  eval: `usage: awb eval pick | run --label <name> | compare <a> <b>
+
+Score a change to awb on a fixed set of past tasks.
+
+  pick              Choose 5 to 10 small done or merged tasks with a PR. Write them to evals/set.json.
+  run --label <n>   Run each task of the set from its base commit with the normal runner.
+                    Write the score to evals/runs/<n>.json. Each task starts a real session and costs money.
+                    The sessions can run awb ship and open draft PRs.
+  compare <a> <b>   Print each total score of a and b and the change.`,
   sessions: `usage: awb sessions [--json]
 
 List sessions.

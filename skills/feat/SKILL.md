@@ -68,7 +68,11 @@ If a claim is about logic that a page does not show, add `"proof":"test"` to it.
 
 If the feature adds or changes a UI, read `build-ui.md` in the folder of this skill first, and follow it. It sets the stack, the default theme and the PWA claims. Add those claims to the task.
 
-If the feature needs more than about 6 claims, or more than one session of work, split it into a stack of tasks. Each task must stand alone. Write the tasks from the bottom up. Follow "For a big feature" in the playbook.
+Use a `"proof":"test"` claim for logic, an API result or a helper. A test claim is faster and costs less than a browser claim. Use a browser claim only for what a user must see. Aim for at most 3 browser claims for each task.
+
+Each task pays a fixed cost (worktree, setup, build, PR). Merge small tasks that change the same files into one task. Split only when two parts can ship alone. If the parts do not depend on each other, make the parts separate one-task stacks, so that they run in parallel.
+
+If the feature needs more than about 10 claims, or more than one session of work, split it into a stack of tasks. Each task must stand alone. Write the tasks from the bottom up. Follow "For a big feature" in the playbook.
 
 ## 6. Create the task
 
@@ -77,9 +81,12 @@ Each task needs a `context` and a `description`. They become the first two secti
 - `context`: why the work is needed, from the view of the user.
 - `description`: what changes in the code, and what the PR does not change.
 
+- `gaps`: a list of what the PR does not do or does not cover. Each item becomes a bullet under "What does not work". Fill it. An empty list says "No known gaps".
+- `notes`: markdown for "Reviewer notes". If the change touches a shared method, find each caller with `grep`. Put a `| Path | Effect | Proof |` table in `notes`, with one row for each path.
+
 ```sh
 awb stack set <<'EOF'
-{"tasks":[{"title":"feat: <what the user can do>","context":"<why>","description":"<what changes>","claims":[{"id":"C1","text":"<claim>"}]}]}
+{"tasks":[{"title":"feat: <what the user can do>","context":"<why>","description":"<what changes>","gaps":["<what it does not cover>"],"notes":"| Path | Effect | Proof |\n| --- | --- | --- |\n| <caller> | <effect> | <test or claim> |","claims":[{"id":"C1","text":"<claim>"}]}]}
 EOF
 ```
 
@@ -112,8 +119,9 @@ To link the PRs, each task needs a Linear ticket. Create the tickets before `awb
 
 ## 9. Ship
 
-1. Run `awb ship`. It opens the draft PR.
-2. Do the steps in "After `awb ship`" in the playbook.
+1. Write a changes file outside the repo. Write one bullet for each behavior change, not one for each file.
+2. Run `awb ship --changes <file>`. It opens the draft PR.
+3. Do the steps in "After `awb ship`" in the playbook.
 
 Never run `gh pr create` or `gh pr ready`. Never request reviewers. Never edit the PR body after `awb ship`.
 

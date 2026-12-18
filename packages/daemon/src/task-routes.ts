@@ -1,11 +1,12 @@
 import { createReadStream, existsSync, readFileSync, readdirSync, realpathSync, statSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { extname, join, sep } from "node:path";
+import { basename, extname, join, sep } from "node:path";
 import { FINISHED, parseSince, StackError, validateTasks, type Stacks, type Task, type TaskStatus } from "./stacks.ts";
 import { LEVELS, logText, readLog, type Level, type Log, type LogFilter } from "./log.ts";
 import { prove, run, type CarriedTask, type ProveDeps } from "./prove.ts";
 import { readRunFile, seedDir } from "./run-md.ts";
+import { claimsWithoutTest, testFileClaim } from "./proof-tests.ts";
 import { costReport, costText } from "./cost.ts";
 import type { DatabaseSync } from "node:sqlite";
 import { ship, ShipRefused, syncStatus } from "./ship.ts";
@@ -71,7 +72,7 @@ export function taskRoutes(
     const attempts = stacks.history(t.id).map((a: any) => ({ ...a, usage: a.session_id ? usageOf(a.session_id) : null }));
     const tests = join(t.folder, "proof-tests");
     const specs = existsSync(tests)
-      ? readdirSync(tests).filter((f) => /\.spec\.(ts|js)$/.test(f) && f !== "seed.spec.ts").sort().map((name) => ({ name, text: readFileSync(join(tests, name), "utf8") }))
+      ? readdirSync(tests).filter((f) => (/\.spec\.(ts|js)$/.test(f) && f !== "seed.spec.ts") || testFileClaim(f)).sort().map((name) => ({ name, text: readFileSync(join(tests, name), "utf8") }))
       : [];
     const sessionFiles = transcripts.filter((f) => !f.endsWith("writer.jsonl"));
     const sessionUsd = sessionFiles.reduce((n, f) => n + costOf(f), 0);
@@ -87,7 +88,10 @@ export function taskRoutes(
       | { worktree: string }
       | undefined;
     const worktree = own && existsSync(own) ? own : (last?.worktree ?? null);
-    return { ...t, stack: stacks.get(t.stack_id), attempts, transcripts, specs, log: lines, writer_end, worktree, tool_calls, cost_usd: sessionUsd + writerUsd, writer_usd: writerUsd };
+    const missing_tests = claimsWithoutTest(t.claims, tests).map((c) => c.id);
+    const testLog = join(t.folder, "proof", "test.log");
+    const test_log = existsSync(testLog) ? readFileSync(testLog, "utf8").slice(-4000) : null;
+    return { ...t, stack: stacks.get(t.stack_id), attempts, transcripts, specs, missing_tests, test_log, log: lines, writer_end, worktree, tool_calls, cost_usd: sessionUsd + writerUsd, writer_usd: writerUsd };
   }
 
   async function handle(req: IncomingMessage, res: ServerResponse, url: URL, body: () => Promise<Json>): Promise<boolean> {
@@ -150,7 +154,7 @@ export function taskRoutes(
       log("info", "prove", "start", { ...ids, rewrite: rewrite.length ? rewrite : undefined });
       let after: TaskStatus = before === "failed" ? "failed" : "waiting";
       try {
-        const r = await prove(t, b.worktree, readRunFile(home, b.repo, b.worktree), { ...proveDeps, deadline: Number(b.deadline) || undefined, seedDir: seedDir(home, b.repo), signal: ctrl.signal, log: (msg) => (line({ log: msg }), log("info", "prove", "step", { ...ids, msg })) }, rewrite, carriedClaims(stacks, t));
+        const r = await prove(t, b.worktree, readRunFile(home, b.repo, b.worktree), { ...proveDeps, deadline: Number(b.deadline) || undefined, seedDir: seedDir(home, b.repo), signal: ctrl.signal, log: (msg) => (line({ log: msg }), log("info", "prove", "step", { ...ids, msg })), warn: (event, f) => log("warn", "prove", event, { ...ids, ...f }) }, rewrite, carriedClaims(stacks, t));
         stacks.saveGate(attempt, r.gate);
         if (r.writer?.usd != null) stacks.setWriterCost(attempt, r.writer.usd);
         const failed = r.gate.rows.filter((x) => x.status === "FAIL").map((x) => `${x.id}: ${x.reasons.join(", ")}`);
@@ -179,7 +183,7 @@ export function taskRoutes(
       const { line, end } = begin(t.id, "ship", res);
       try {
         log("info", "ship", "start", { task: t.id, branch: t.branch });
-        const r = await ship(t, b.worktree, readRunFile(home, b.repo, b.worktree), (msg) => (line({ log: msg }), log("info", "ship", "step", { task: t.id, msg })), stacks.get(t.stack_id)?.tasks, typeof b.output === "string" ? b.output : null, typeof b.changes === "string" ? b.changes : null);
+        const r = await ship(t, b.worktree, readRunFile(home, b.repo, b.worktree), (msg) => (line({ log: msg }), log("info", "ship", "step", { task: t.id, msg })), stacks.get(t.stack_id)?.tasks, typeof b.output === "string" ? b.output : null, typeof b.changes === "string" ? b.changes : null, basename(b.repo));
         stacks.setPr(t.id, r.number, r.url);
         log("info", "ship", "pr", { task: t.id, pr: r.number, url: r.url });
         line({ result: { url: r.url, number: r.number, table: r.table, taskId: t.id } });

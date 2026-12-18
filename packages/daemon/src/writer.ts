@@ -15,8 +15,44 @@ export type ProveDeps = {
   deadline?: number;
   seedDir?: string;
   log: (line: string) => void;
+  warn?: (event: string, fields: Record<string, unknown>) => void;
+  longCallMs?: number;
   signal?: AbortSignal;
 };
+
+export function watchLongCalls(limitMs: number, warn: (event: string, fields: Record<string, unknown>) => void) {
+  const open = new Map<string, NodeJS.Timeout>();
+  let rest = "";
+  const onLine = (line: string) => {
+    let msg: any;
+    try {
+      msg = JSON.parse(line);
+    } catch {
+      return;
+    }
+    for (const c of Array.isArray(msg?.message?.content) ? msg.message.content : []) {
+      if (c?.type === "tool_use" && typeof c.id === "string") {
+        const input = c.input ?? {};
+        const target = input.element ?? input.selector ?? JSON.stringify(input).slice(0, 200);
+        open.set(c.id, setTimeout(() => warn("writer.long_call", { tool: c.name, target, seconds: Math.round(limitMs / 1000) }), limitMs));
+      } else if (c?.type === "tool_result") {
+        clearTimeout(open.get(c.tool_use_id));
+        open.delete(c.tool_use_id);
+      }
+    }
+  };
+  return {
+    data(d: string) {
+      const lines = (rest + d).split("\n");
+      rest = lines.pop()!;
+      lines.forEach(onLine);
+    },
+    stop() {
+      for (const t of open.values()) clearTimeout(t);
+      open.clear();
+    },
+  };
+}
 
 export type WriterLimits = { flags: string[]; timeoutMin?: number };
 
@@ -49,6 +85,7 @@ export function writerPrompt(claims: Claim[], url: string, ready: string, seed?:
     ...(seed ? [`Seed data: ${seed}`] : []),
     "Save each test as proof-tests/<claim id in lower case>.spec.ts, for example proof-tests/c1.spec.ts.",
     "Start each test title with its claim id, for example 'C1: ...'.",
+    "When a click on a radio or a checkbox fails, click the text of its label.",
     "Test what a user sees. Do not change a test to make it pass: if the page does not do what the claim says, the test must fail.",
     "The gate reads the video and trace only from the `page` fixture. Every test must use the `page` fixture for its first session. Open more sessions with browser.newContext().",
     "All tests share one app and one database, and run in parallel. Give each record a unique title, for example with the claim id and a random suffix. Select elements in a way that still works when other records exist.",
@@ -83,7 +120,8 @@ async function runClaude(cwd: string, args: string[], prompt: string, deps: Prov
     return w;
   }
   deps.signal?.throwIfAborted();
-  const r = await run(deps.claude, ["-p", ...(deps.writerFlags ?? []), ...args, "--output-format", "stream-json", "--verbose"], cwd, prompt, timeoutMin * 60_000, deps.signal);
+  const watch = watchLongCalls(deps.longCallMs ?? 120_000, (event, fields) => (deps.log(`test writer: ${fields.tool} on ${fields.target} has no result after ${fields.seconds} s`), deps.warn?.(event, fields)));
+  const r = await run(deps.claude, ["-p", ...(deps.writerFlags ?? []), ...args, "--output-format", "stream-json", "--verbose"], cwd, prompt, timeoutMin * 60_000, deps.signal, watch.data).finally(watch.stop);
   writeFileSync(logFile, r.out);
   deps.signal?.throwIfAborted();
   const w = { ...writerEnd(r.out, r.timedOut, r.code, timeoutMin), timeoutMin };
