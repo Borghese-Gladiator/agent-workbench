@@ -21,7 +21,19 @@ export type Task = {
   fail_reason: string | null;
 };
 
-export type TaskRow = Task & { repo: string; created_at: string; failed_claims: string[]; last_gate_at: string | null };
+export type TaskRow = Task & { repo: string; created_at: string; failed_claims: string[]; last_gate_at: string | null; end_state: EndState };
+
+export const END_STATES = ["gate failed", "gate passed, no PR", "PR open (draft)", "PR merged", "PR closed, not merged", "failed, no gate", "no gate yet"] as const;
+export type EndState = (typeof END_STATES)[number];
+
+export function endState(t: Pick<Task, "status" | "pr_url">, gatePass: boolean | null): EndState {
+  if (t.status === "merged") return "PR merged";
+  if (t.status === "closed") return "PR closed, not merged";
+  if (t.pr_url) return "PR open (draft)";
+  if (gatePass === true) return "gate passed, no PR";
+  if (gatePass === false) return "gate failed";
+  return t.status === "failed" ? "failed, no gate" : "no gate yet";
+}
 
 export type TaskFilter = { repo?: string; status?: TaskStatus[]; since?: string };
 
@@ -365,6 +377,7 @@ export function createStacks(db: DatabaseSync, taskFolder: (taskId: string) => s
           const result = g && (JSON.parse(g.result) as GateResult);
           t.failed_claims = result ? result.rows.filter((x) => x.status === "FAIL").map((x) => x.id) : [];
           t.last_gate_at = g?.at ?? null;
+          t.end_state = endState(t, result ? result.pass : null);
           return t;
         })
         .filter((t) => (!f.repo || t.repo === f.repo) && (!f.status?.length || f.status.includes(t.status)));

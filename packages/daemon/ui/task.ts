@@ -88,6 +88,7 @@ function Rewrite({ t, setMsg }: { t: Json; setMsg: (m: Msg) => void }) {
 }
 
 function ClaimRow({ c, r, t, reload }: { c: Json; r?: Json; t: Json; reload: () => void }) {
+  const hasTest = c.carried ? null : !t.missing_tests.includes(c.id);
   const status = r?.status ?? "waiting";
   const failed = status === "FAIL";
   const [busy, setBusy] = useState(false);
@@ -102,10 +103,14 @@ function ClaimRow({ c, r, t, reload }: { c: Json; r?: Json; t: Json; reload: () 
     setBusy(false);
     reload();
   };
-  return html`<details class="ev claim" id=${"claim-" + c.id}><summary style="grid-template-columns: 56px 90px 1fr auto">
+  return html`<details class="ev claim" id=${"claim-" + c.id} open=${failed}><summary style="grid-template-columns: 72px 90px 1fr auto">
       <b class="mono">${c.id}</b><${Chip} s=${status} label=${r ? undefined : "Not run"} /><span>${c.text}${reasonText ? html`<span class="note FAIL">${reasonText}</span>` : null}</span>
-      ${failed ? html`<button disabled=${busy} onClick=${rewrite}>Rewrite this test</button>` : null}</summary>
+      ${failed && !c.carried ? html`<button disabled=${busy} onClick=${rewrite}>Rewrite this test</button>` : null}</summary>
     <div style="padding: 4px 4px 12px">
+      ${hasTest === null ? null : html`<p class=${hasTest ? "muted" : "FAIL"}>${hasTest ? "Test file written." : "No test file."}</p>`}
+      ${failed ? html`<p>Reason: <span class="FAIL">${reasonText || "no reason saved"}</span></p>` : null}
+      ${failed && error ? html`<pre class="wrap" aria-label=${"Test output of " + c.id}>${error.replace(/\u001b\[[0-9;]*m/g, "")}</pre>` : null}
+      ${failed && c.proof === "test" && t.test_log ? html`<details><summary>Test log</summary><pre class="wrap">${t.test_log.replace(/\u001b\[[0-9;]*m/g, "")}</pre></details>` : null}
       ${videos.length ? html`<p><a href=${file(videos.at(-1)!)} target="_blank">Open video</a>${traces.length ? html` <span class="muted">· open the trace with</span> <code>npx playwright show-trace ${traces.at(-1)}</code>` : null}</p>` : null}
       ${videos.map((v: string) => html`<video controls preload="metadata" src=${file(v)}></video>`)}
       ${traces.map(
@@ -190,7 +195,15 @@ export function TaskView({ d, id, tab }: { d: Data; id: string; tab: string }) {
   const writer = t.transcripts.find((f: string) => f.endsWith("writer.jsonl"));
   const g = lastGate(t);
   const rows: Json[] = g ? g.result.rows : [];
-  const passed = rows.filter((r) => r.status === "PASS").length;
+  const carriedText = (id: string) => {
+    const [label, cid] = id.split("/");
+    const below = t.stack?.tasks.find((x: Json) => "T" + (x.position + 1) === label);
+    const c = below?.claims.find((x: Json) => x.id === cid);
+    return (c?.text ?? id) + " (claim of the task below: " + (below?.title ?? label) + ")";
+  };
+  const claimRows: Json[] = [...t.claims, ...rows.filter((r) => !t.claims.some((c: Json) => c.id === r.id)).map((r) => ({ id: r.id, text: carriedText(r.id), carried: true }))];
+  const passed = claimRows.filter((c) => rows.find((r) => r.id === c.id)?.status === "PASS").length;
+  const tested = t.claims.length - t.missing_tests.length;
   const errors = t.log.filter((l: Json) => l.level === "error").length;
   const failedIds = rows.filter((r) => r.status === "FAIL").map((r) => r.id);
   const failedRows = rows.filter((r) => r.status === "FAIL");
@@ -203,10 +216,10 @@ export function TaskView({ d, id, tab }: { d: Data; id: string; tab: string }) {
       <p><${Branch} b=${t.branch} /> <span class="muted">into</span> <${Branch} b=${t.base} /></p>
       <p>${t.pr_url ? html`<a href=${t.pr_url} target="_blank">Open draft PR #${t.pr_number}</a>` : html`<span class="muted">No PR yet.</span>`}
         ${g ? html` <span class="muted">· last gate</span> <${Pass} pass=${g.pass} />` : html` <span class="muted">· no gate has run</span>`}</p>
-      ${t.writer_end ? html`<p class="muted">Test writer ended: <span class=${t.writer_end.startsWith("success") ? "PASS" : "FAIL"}>${t.writer_end}</span></p>` : null}
+      ${t.writer_end ? html`<p class="muted">Test writer ended: <span class=${t.writer_end.startsWith("success") ? "PASS" : "FAIL"}>${t.writer_end}</span> · <span class=${tested < t.claims.length ? "FAIL" : ""}>test files for ${tested} of ${t.claims.length} claims</span></p>` : null}
     </section>
     <h2>Claims</h2>
-    ${t.claims.map((c: Json) => html`<${ClaimRow} key=${c.id} c=${c} r=${rows.find((x) => x.id === c.id)} t=${t} reload=${load} />`)}
+    ${claimRows.map((c: Json) => html`<${ClaimRow} key=${c.id} c=${c} r=${rows.find((x) => x.id === c.id)} t=${t} reload=${load} />`)}
     <details><summary>Proof tests (${t.specs.length})</summary>
       ${t.specs.map((s: Json) => html`<h3 class="mono">${s.name}</h3><pre>${s.text}</pre>`)}</details>
     <details><summary>Technical details</summary>
@@ -247,7 +260,7 @@ export function TaskView({ d, id, tab }: { d: Data; id: string; tab: string }) {
     ${msg[0] ? html`<p class=${msg[1] ? "FAIL" : "muted"} role="status">${msg[0]}</p>` : null}
     <${Stats}>
       <${Stat} label="Attempts" value=${t.attempts.length} />
-      <${Stat} label="Claims passed" value=${rows.length ? passed + " / " + rows.length : "none"} tone=${rows.length && passed < rows.length ? "FAIL" : ""} />
+      <${Stat} label="Claims passed" value=${rows.length ? passed + " / " + claimRows.length : "none"} tone=${rows.length && passed < claimRows.length ? "FAIL" : ""} />
       <${Stat} label="Cost" value=${usd(t.cost_usd) + " USD"} />
       <${Stat} label="Time" value=${ago(from, to)} />
     <//>

@@ -490,7 +490,12 @@ async function tasksCmd(args: string[]): Promise<number> {
     if (!rows.length) console.log("no tasks");
     for (const t of rows) {
       const extra = t.pr_url ?? (t.failed_claims.length ? `failed: ${t.failed_claims.join(",")}` : "");
-      console.log(`${t.id.slice(0, 8)}  ${t.status.padEnd(7)} ${t.created_at.slice(0, 16)}  ${t.title}  (${t.repo.split("/").at(-1)} ${t.branch})  ${extra}`);
+      console.log(`${t.id.slice(0, 8)}  ${t.status.padEnd(7)} ${t.end_state.padEnd(21)} ${t.created_at.slice(0, 16)}  ${t.title}  (${t.repo.split("/").at(-1)} ${t.branch})  ${extra}`);
+    }
+    if (rows.length) {
+      const counts = new Map<string, number>();
+      for (const t of rows) counts.set(t.end_state, (counts.get(t.end_state) ?? 0) + 1);
+      console.log(`\n${rows.length} tasks: ${[...counts].map(([k, n]) => `${n} ${k}`).join(", ")}`);
     }
     return 0;
   } catch (err) {

@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { openStore } from "../src/store.ts";
-import { createStacks, migrateStacks, validateTasks, StackError } from "../src/stacks.ts";
+import { createStacks, endState, migrateStacks, validateTasks, StackError } from "../src/stacks.ts";
 import type { Claim } from "../src/gate.ts";
 
 const setup = () => {
@@ -146,4 +146,25 @@ test("ship saves the PR and sets done; a closed task still shows, and the branch
 test("validation keeps proof test and drops proof browser, the default", () => {
   const [t] = validateTasks([{ title: "t", context: "c", description: "d", claims: [{ id: "C1", text: "x", proof: "test" }, { id: "C2", text: "y", proof: "browser" }] }]);
   assert.deepEqual(t.claims, [{ id: "C1", text: "x", proof: "test" }, { id: "C2", text: "y" }]);
+});
+
+test("endState gives one end state from the status, the PR and the last gate", () => {
+  const cases: [Parameters<typeof endState>[0], boolean | null, string][] = [
+    [{ status: "merged", pr_url: "u" }, true, "PR merged"],
+    [{ status: "closed", pr_url: "u" }, true, "PR closed, not merged"],
+    [{ status: "done", pr_url: "u" }, true, "PR open (draft)"],
+    [{ status: "waiting", pr_url: null }, true, "gate passed, no PR"],
+    [{ status: "failed", pr_url: null }, false, "gate failed"],
+    [{ status: "failed", pr_url: null }, null, "failed, no gate"],
+    [{ status: "waiting", pr_url: null }, null, "no gate yet"],
+  ];
+  for (const [t, pass, want] of cases) assert.equal(endState(t, pass), want);
+});
+
+test("list gives the end state of each task", () => {
+  const stacks = setup();
+  const { stack } = stacks.set({ repo: "/r", branch: "b", base: "main", tasks: [task()] });
+  const a = stacks.startAttempt(stack.tasks[0].id, null);
+  stacks.saveGate(a, { pass: false, head: "h", reasons: [], rows: [] });
+  assert.equal(stacks.list()[0].end_state, "gate failed");
 });
