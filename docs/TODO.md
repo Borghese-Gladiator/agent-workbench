@@ -81,6 +81,9 @@ Each item has a claim for the proof and no open question. Start any of them.
 - [ ] **PR review of other people's PRs: 3 links in, 3 results out.** `awb review <url> <url> <url>` starts one task for each link. Each task runs the `code-review` skill, which is local and posts nothing. The web UI shows each run and its findings. Build the review as a module, so that other code can reuse it on the PR of the user. The adversarial review after `awb ship` reuses it. Claim for the proof: 3 links give 3 tasks, each task shows its findings in the web UI, and nothing is posted on GitHub.
 - [ ] **An artifact for each PR stack.** When a stack ships, publish one artifact. The artifact has a summary, and a description of the work that was completed, with one collapsible block for each task. The user needs to know what `awb` implemented. The artifact also has a section on what teammates implemented, from the teammates skill (see "unclear"). Write the template first, and show it in the PR for the user to approve. The artifact is not in STE. Claim for the proof: a shipped stack gives an artifact URL, and the URL shows in `awb show`.
 
+- [ ] **Teammate research: the standup sources, for a teammate.** Run the same sources that the `standup` skill reads for the user, for a teammate: commits, PRs, `awb` tasks if any, Linear tickets, and Slack threads. Add a person argument to the standup source step, so that both share one code path. A web UI page shows the result, and `awb schedule` can run it at the standup time. Each item links to its source and has no item from memory. The artifact for each PR stack shows a section from it. Claim for the proof: for one teammate, the result lists their commits and PRs of the day with links, and each matches `gh search` for that author.
+- [ ] **Rewrite the web UI for usability.** This is required. The user runs it in a separate session. The goal is usability: the user opens a page and knows what happens and what to do next. The user names React Table and ShadCN with TailwindCSS as options. The library choice and any mock happen in that session. The clear UI items above (the task page, the end state, the Dreaming page, approve or retry a claim) give the content that the new pages must show.
+
 ### Klaviyo repos
 
 - [ ] **Fender cross-package changes.** `repos/fender.md` names `yarn constraints` and `turbo check-types` for the packages that depend on the changed one. No step runs them. Add them to the `## checks` section of the Fender run file.
@@ -105,30 +108,26 @@ Each item has a claim for the proof and no open question. Start any of them.
 
 ## Unclear: needs an answer first
 
-Each item has a **Question**, or waits for another item. Answer first. Then move the item up to the clear list.
-
-### Usability
-
-- [ ] **A skill that researches what teammates do.** The skill is a first-class part of `awb`. Today the skill reads Linear, GitHub, Slack and Glean for 2 weeks, and each item links to a source. Claim for the proof: for one teammate, each item links to a ticket, a PR or a thread, and has no item from memory. The artifact per stack (see "clear") shows the result.
-  - **Question:** Your note ends at "very easy to use to see". See what? Is the access a CLI command, a web UI page, or both? Which teammates: a fixed list, or a name for each run?
-
-- [ ] **Rewrite the look of the web UI.** From the user: "Want to vastly re-theme and improve the agent workbench to be both minimalist, pretty, and useful knowledge." The user names two options: React Table, and ShadCN with TailwindCSS or another way to customize deeply.
-  - **Question:** Does the rewrite wait for the clear UI items (the task page, the end state, the Dreaming page), or does it come first? Which library do you choose? Show 2 or 3 screens as a mock before the build?
+Each item has a **Question**, or waits for another item. Answer first. Then move the item up to the clear list. A **Suggested answer** is a proposal. To accept it, say so, and the item moves up.
 
 ### Klaviyo repos
 
 - [ ] **A real run for each repo.** Pick one small fix for each repo. Run it with `awb:fix` or `awb:feat` to a draft PR. Record the result here. K-repo has no proof yet. A run needs `awb stack set` with one test claim. For Fender, the test imports `../client/shared/filter-builder/src/...`. For app, run `direnv exec . make worktree-setup` in the worktree first.
   - **Question:** Which small fix for each repo? A run needs your login and your local setup.
+  - **Suggested answer:** I list 3 small open bugs for each repo from the Advanced Reporting "Bugs and Tech Debt" project in Linear. Each one needs one test claim and no browser claim. You pick one for each repo. Then run each one with your login.
 - [ ] **Fender browser proof.** `repos/fender.browser.run.md` has a Storybook `## start` block. No run has proven it, and the exact Storybook URL form is not checked. The test writer cannot read the source, so each run file needs a short note on how to reach each screen, for example "open a flow, add a trigger filter".
   - **Question:** What is the exact Storybook URL form? This needs one real run.
+  - **Suggested answer:** Use the standard Storybook form `iframe.html?id=<story-id>&viewMode=story`. It shows the story with no Storybook frame, so the test sees only the component. Check it in the Storybook config of fender, then do one real run.
 - [ ] **Multi-repo session proof.** `plan.md` adds `-C`. No run shows a Sentry issue that ends in a draft PR in `fender` from `~/Klaviyo/Repos`. Do this run by hand and record it.
   - **Question:** Which real Sentry issue do we use? The run is by hand.
+  - **Suggested answer:** Use the newest open Sentry issue in `#core-reporting-alerts` that points at fender code. This also tests your note on auto debug for Sentry.
 
 ### Simplify
 
 - [ ] **Make a stack easy to run.** Ideas that stay open:
   - Show one line for each task in the live view: waiting, doing, proving, shipped, failed. Hide the rest.
   - **Question:** Beyond the one-line live view, which ideas do you want? The item has no claim for the proof.
+  - **Suggested answer:** Keep only the one-line live view, and move it into the UI rewrite. Claim for the proof: the live view shows one line for each task with its state, and nothing else. Delete the other ideas.
 
 ### Windows
 
@@ -136,23 +135,27 @@ Each item has a **Question**, or waits for another item. Answer first. Then move
   - The unit tests of `paths.ts` run on macOS, Linux and Windows in CI.
   - The e2e tests pass on Windows with no change to the test files.
   - **Question:** Needs a Windows machine. Is one available, or does CI on Windows count?
+  - **Suggested answer:** CI counts. Add a `windows-latest` GitHub Actions job that runs the unit tests of `paths.ts` and the e2e tests. No Windows machine is needed.
 - [ ] **Hook processes can open a console window.** Claude Code starts `hook-send.ts` on each tool call (`PreToolUse` and `PostToolUse` with matcher `*`). Our code cannot set `windowsHide` for them. Find out on Windows whether a window opens. If it does, send the events from one long-lived process, or use an HTTP hook, in place of a new `node` process for each call. Keep the draft PR block in `blockReason`. `docs/windows-hook-notes.md` has what the code shows: the hook command uses POSIX quoting, which `cmd.exe` does not read, so a path with a space can break.
   - **Question:** Needs a Windows machine. Is one available?
+  - **Suggested answer:** CI cannot show a console window, so this needs a real Windows desktop. Park it until one is available. It does not block other work.
 
 ### `awb prove` pilot
 
 - [ ] **Run the generator in the foreground.** A prompt rule that says "call the generator in the foreground and wait for it". Test run A2 stalled in no way with background mode, so the rule may not help.
-  - **Question:** Wait for the pilot rerun. Run the pilot first.
+  - **Blocked by** "Rerun the pilot from the worktree code".
 - [ ] **Retry a claim that has no test file.** `eachClaim` takes a check for the test file. It runs the writer once more and then ends with "no test file". A stalled run costs about 10 minutes and 2 USD, so each retry is expensive.
-  - **Question:** Wait for the pilot rerun. Run the pilot first.
+  - **Blocked by** "Rerun the pilot from the worktree code".
 - [ ] **Rerun the pilot from the worktree code.** Use `lm-expense-chatbot-pwa` with its own `AWB_HOME`. The run costs about 5 USD. Check that no claim ends with "no test file", and find why the earlier run ended without `awb ship`. The earlier pilot (attempt e39d1a3c) passed C1 to C4 on the old code.
   - **Question:** Is a spend of about 5 USD approved?
+  - **Suggested answer:** Approve it. The cost is about 5 USD, and 4 other items wait on it.
 - [ ] **Read the generated tests.** Open `c1.spec.ts`, `c2.spec.ts` and `c3.spec.ts` of the pilot task and check that they test the claims.
-  - **Question:** Blocked by the pilot rerun.
+  - **Blocked by** "Rerun the pilot from the worktree code".
 - [ ] **Run the other 10 brainstormed tasks** for `lm-expense-chatbot-pwa`. Each task has its own worktree. Run at most 5 at one time (`AWB_MAX_STACKS`). Do this after the pilot passes.
-  - **Question:** Blocked by a passing pilot.
+  - **Blocked by** a passing pilot.
 - [ ] **Two tasks in the same file collide in one database.** The prompt asks for unique titles. No state isolation exists. Decide if the prompt is enough.
   - **Question:** Is the unique-title rule in the prompt enough, or do we add state isolation?
+  - **Suggested answer:** The prompt is enough for now. Add state isolation only when the 10-task run shows a collision.
 
 ## Background and notes
 
@@ -329,3 +332,46 @@ Shows: You build durable systems, not fragile demos.
   - observability
   - PR Template should not require so many edits
   - PR Review handling
+
+
+https://klaviyo.slack.com/archives/C02BGV4N5GT/p1797557854695059
+- auto debug Sentry as they come into the #core-reporting-alerts channel (webhook?)
+
+
+Remmove these things from PR Review, they are just noise and NOT useful
+```
+
+Full package tests:
+```sh
+turbo test --filter=@klaviyo/campaigns-core
+```
+```
+@klaviyo/campaigns-core:test: Test Suites: 356 passed, 356 total
+@klaviyo/campaigns-core:test: Tests:       4 skipped, 4342 passed, 4346 total
+  Tasks:    1 successful, 1 total
+```
+
+Lint:
+```sh
+turbo lint --filter=@klaviyo/campaigns-core --filter=@klaviyo/api-types --filter=@klaviyo/i18n
+```
+```
+  Tasks:    3 successful, 3 total
+```
+
+Format:
+```sh
+turbo format --filter=@klaviyo/campaigns-core
+```
+```
+  Tasks:    1 successful, 1 total
+```
+
+Typecheck:
+```sh
+turbo check-types --filter=@klaviyo/campaigns-core
+```
+Did not run to completion locally. Upstream `@klaviyo/editor-library` fails with TS2322/TS4023 errors from a stray `~/node_modules/@types/react` on the author's machine, so `campaigns-core` was never checked. CI runs the full typecheck.
+
+Manual browser test: not done yet.
+```
