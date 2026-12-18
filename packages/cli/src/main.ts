@@ -39,7 +39,7 @@ if (cmd === "--help" || cmd === "-h" || cmd === "help" || (wantsHelp && helpFor(
 
 console.error(`awb: AWB_HOME=${home}`);
 
-const COMMANDS = ["ui", "doctor", "daemon", "stack", "prove", "ship", "run", "retry", "stop", "pause", "show", "tasks", "cost", "logs", "task", "sessions", "wt", "schedule", "review", "logging", "limit", "stacks", "cleanup"];
+const COMMANDS = ["ui", "doctor", "daemon", "stack", "prove", "ship", "run", "retry", "stop", "pause", "show", "tasks", "cost", "logs", "task", "sessions", "wt", "schedule", "review", "logging", "limit", "stacks", "cleanup", "eval"];
 let lastError = "";
 const printError = console.error;
 console.error = (...args: unknown[]) => {
@@ -148,6 +148,9 @@ switch (cmd) {
     }
     process.exitCode = await taskRm(rest.slice(1).filter((a) => !a.startsWith("-")), rest.includes("--json"));
     break;
+  case "eval":
+    process.exitCode = await evalCmd(rest);
+    break;
   case "sessions": {
     const d = await ensureDaemon(home);
     const list = await api(d, "/api/sessions");
@@ -226,6 +229,43 @@ async function scheduleCmd(args: string[]): Promise<number> {
     return 1;
   }
   console.error("usage: awb schedule [status|runs [--limit n]|run <job>|output <run id>] [--json]");
+  return 2;
+}
+
+async function evalCmd(args: string[]): Promise<number> {
+  const git = here();
+  if (!git) return 1;
+  const ev = await import("./eval.ts");
+  const [sub, a, b] = args.filter((x, i) => !x.startsWith("-") && args[i - 1] !== "--label");
+  try {
+    if (sub === "pick") {
+      const { openStore } = await import("../../daemon/src/store.ts");
+      const { createStacks, migrateStacks } = await import("../../daemon/src/stacks.ts");
+      const store = openStore(join(home, "awb.db"));
+      migrateStacks(store.db);
+      const set = ev.pickSet(createStacks(store.db, (id) => join(home, "tasks", id)));
+      store.close();
+      console.log(`wrote ${set.tasks.length} tasks to ${ev.writeSet(git.worktree, set)}`);
+      for (const t of set.tasks) console.log(`  ${t.id.slice(0, 8)}  ${t.base.slice(0, 10)}  ${t.claims.length} claims  ${t.title}`);
+      return 0;
+    }
+    if (sub === "run" && flag("--label")) {
+      const s = await ev.runSet(git.worktree, flag("--label")!, ev.daemonRunner(home));
+      console.log(`wrote ${ev.scoreFile(git.worktree, s.label)}`);
+      const t = s.totals;
+      console.log(`claims passed ${t.passed}/${t.claims}, gates passed ${t.gates}/${s.tasks.length}, ${t.minutes.toFixed(1)} min, ${t.usd.toFixed(2)} USD`);
+      return 0;
+    }
+    if (sub === "compare" && a && b) {
+      const read = (x: string) => JSON.parse(readFileSync(ev.scoreFile(git.worktree, x), "utf8"));
+      for (const line of ev.compareScores(read(a), read(b))) console.log(line);
+      return 0;
+    }
+  } catch (err) {
+    console.error(`awb: ${(err as Error).message}`);
+    return 1;
+  }
+  console.error("usage: awb eval pick | awb eval run --label <name> | awb eval compare <a> <b>");
   return 2;
 }
 
@@ -520,7 +560,12 @@ async function tasksCmd(args: string[]): Promise<number> {
     if (!rows.length) console.log("no tasks");
     for (const t of rows) {
       const extra = t.pr_url ?? (t.failed_claims.length ? `failed: ${t.failed_claims.join(",")}` : "");
-      console.log(`${t.id.slice(0, 8)}  ${t.status.padEnd(7)} ${t.created_at.slice(0, 16)}  ${t.title}  (${t.repo.split("/").at(-1)} ${t.branch})  ${extra}`);
+      console.log(`${t.id.slice(0, 8)}  ${t.status.padEnd(7)} ${t.end_state.padEnd(21)} ${t.created_at.slice(0, 16)}  ${t.title}  (${t.repo.split("/").at(-1)} ${t.branch})  ${extra}`);
+    }
+    if (rows.length) {
+      const counts = new Map<string, number>();
+      for (const t of rows) counts.set(t.end_state, (counts.get(t.end_state) ?? 0) + 1);
+      console.log(`\n${rows.length} tasks: ${[...counts].map(([k, n]) => `${n} ${k}`).join(", ")}`);
     }
     return 0;
   } catch (err) {

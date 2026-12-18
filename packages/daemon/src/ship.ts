@@ -2,8 +2,8 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { claimTable, type Claim, type GateResult } from "./gate.ts";
-import { gateFromDisk, run, testFileClaim } from "./prove.ts";
-import { parseChecks, parseTest } from "./run-md.ts";
+import { gateFromDisk, PROOF_DIR, run, testFileClaim } from "./prove.ts";
+import { fillTest, parseChecks, parseTest } from "./run-md.ts";
 import { SECRETS } from "./log.ts";
 import type { Task, TaskStatus } from "./stacks.ts";
 
@@ -23,35 +23,100 @@ export type BodyInput = {
   changes: string;
   claims: Claim[];
   gate: GateResult;
-  tests: string;
-  specs: { name: string; text: string }[];
+  runs?: Run[];
   shots?: Record<string, Shot>;
   checks?: Check[];
-  counts?: { suites: number; tests: number };
   baseRan?: boolean;
   tradeoffs?: string[];
   owners?: string[];
+  gaps?: string[];
+  notes?: string;
+  repo?: string;
   stack?: { title: string; pr: number | null; current: boolean }[];
 };
 
+export type Run = { claim: string; cmd: string; out: string };
+
 const cell = (s: string) => s.replaceAll("|", "\\|").replaceAll("\n", " ");
+const fence = (s: string) => `\`\`\`\`\n${s.trimEnd()}\n\`\`\`\``;
 
 function strategy(b: BodyInput): string {
   return b.baseRan
-    ? "Each test below fails on the base branch (old behavior) and passes on this branch."
-    : "Each test below passes on this branch.";
+    ? "Each check below fails on the base branch (old behavior) and passes on this branch."
+    : "Each check below passes on this branch.";
 }
 
+const passed = (b: BodyInput) => b.claims.filter((c) => b.gate.rows.find((r) => r.id === c.id)?.status === "PASS");
+
+function testPlan(b: BodyInput): string {
+  const ok = new Set(passed(b).map((c) => c.id));
+  const runs = (b.runs ?? []).filter((r) => ok.has(r.claim)).slice(0, 3);
+  const shown = runs.map((r) => {
+    const c = b.claims.find((c) => c.id === r.claim)!;
+    return `**${c.short ?? c.text}**\n\n${fence(r.cmd)}\n\n${fence(r.out || "(no output)")}`;
+  });
+  const rest = ok.size - runs.length;
+  if (rest > 0) shown.push(`${rest} more check${rest === 1 ? "" : "s"} pass${rest === 1 ? "es" : ""} in the same run.`);
+  return `${strategy(b)}\n\n${shown.join("\n\n")}`;
+}
+
+type Box = { text: string; proof: (b: BodyInput) => string | null };
+const check = (re: RegExp) => (b: BodyInput) => {
+  const k = (b.checks ?? []).find((k) => k.code === 0 && re.test(k.cmd));
+  return k ? `\`${k.cmd}\` passed` : null;
+};
+const claimsPass = (kind: "test" | "browser") => (b: BodyInput) => {
+  const n = passed(b).filter((c) => (c.proof === "test") === (kind === "test")).length;
+  return n ? `${n} ${kind === "test" ? "repo test" : "browser"} proof${n === 1 ? "" : "s"} pass` : null;
+};
+const never = () => null;
+const LINT = /lint|ruff|flake8|eslint/;
+const TYPES = /tsc|mypy|pyright|check-types|pants check/;
+const FORMAT = /format|prettier|black/;
+
+export const CHECKLISTS: Record<string, Box[]> = {
+  backend: [
+    { text: "Tests cover the changed behavior", proof: claimsPass("test") },
+    { text: "Lint passes", proof: check(LINT) },
+    { text: "Type check passes", proof: check(TYPES) },
+    { text: "Each caller of a changed shared method is listed in Reviewer notes", proof: never },
+    { text: "Migrations and data changes are safe to deploy and roll back", proof: never },
+    { text: "Logs and metrics show the change after deploy", proof: never },
+  ],
+  frontend: [
+    { text: "The UI change is proven in a browser", proof: claimsPass("browser") },
+    { text: "Unit tests cover the changed behavior", proof: claimsPass("test") },
+    { text: "Lint passes", proof: check(LINT) },
+    { text: "Type check passes", proof: check(TYPES) },
+    { text: "Format is clean", proof: check(FORMAT) },
+    { text: "New text is translated", proof: never },
+    { text: "Keyboard and screen reader use work", proof: never },
+  ],
+  monorepo: [
+    { text: "Tests cover the changed behavior", proof: claimsPass("test") },
+    { text: "Lint passes", proof: check(LINT) },
+    { text: "Type check passes", proof: check(TYPES) },
+    { text: "BUILD files and dependencies are updated", proof: never },
+    { text: "Each package that uses a changed shared module is listed in Reviewer notes", proof: never },
+  ],
+  generic: [
+    { text: "Tests cover the changed behavior", proof: (b) => claimsPass("test")(b) ?? claimsPass("browser")(b) },
+    { text: "Lint passes", proof: check(LINT) },
+    { text: "Type check passes", proof: check(TYPES) },
+    { text: "Docs are updated", proof: never },
+  ],
+};
+
+const KINDS: Record<string, string> = { app: "backend", fender: "frontend", "k-repo": "monorepo" };
+export const repoKind = (repo = "") => KINDS[repo] ?? "generic";
+
 function checklist(b: BodyInput): string[] {
-  const lines: string[] = [];
-  for (const c of b.claims) {
-    const row = b.gate.rows.find((r) => r.id === c.id);
-    const what = c.short ?? c.text;
-    if (row?.status === "PASS") lines.push(`- [x] ${what}`);
-    else lines.push(`- [ ] ${what} (failed${row?.reasons.length ? `: ${row.reasons.join(", ")}` : ""})`);
-  }
-  for (const k of b.checks ?? []) lines.push(`- [${k.code === 0 ? "x" : " "}] \`${k.cmd}\` ${k.code === 0 ? "passed" : `failed: ${k.out.split("\n").find(Boolean) ?? `exit ${k.code}`}`}.`);
-  for (const c of b.claims.filter((c) => c.proof !== "test" && !b.shots?.[c.id])) lines.push(`- [ ] Reviewer: "${c.text}" has no screenshot. Open the task view in the awb UI and play its video.`);
+  const lines = CHECKLISTS[repoKind(b.repo)].map((box) => {
+    const p = box.proof(b);
+    return p ? `- [x] ${box.text} (${p})` : `- [ ] ${box.text}`;
+  });
+  for (const k of (b.checks ?? []).filter((k) => k.code !== 0)) lines.push(`- [ ] \`${k.cmd}\` failed: ${k.out.split("\n").find(Boolean) ?? `exit ${k.code}`}`);
+  for (const c of b.claims.filter((c) => c.proof !== "test" && !b.shots?.[c.id])) lines.push(`- [ ] "${c.short ?? c.text}" has no screenshot. Play its video in the awb UI.`);
   return lines;
 }
 
@@ -69,9 +134,6 @@ ${rows.map(([id, s]) => `| ${img(s.base, `${id} before`)} | ${img(s.head, `${id}
 }
 
 export function prBody(b: BodyInput): string {
-  const specs = b.specs
-    .map((s) => `#### ${s.name}\n\n\`\`\`${s.name.endsWith(".py") ? "python" : "ts"}\n${s.text.trimEnd()}\n\`\`\``)
-    .join("\n\n");
   const order = (b.stack ?? []).map((t, i) => `| ${i + 1} | ${t.pr ? `#${t.pr}` : "not shipped"}${t.current ? " (this PR)" : ""} | ${cell(t.title)} |`);
   const mergeOrder = order.length > 1
     ? `<details open><summary><b>PR Merge Order</b></summary>
@@ -84,7 +146,14 @@ ${order.join("\n")}
 
 `
     : "";
-  const notes = [...(b.tradeoffs ?? []).map((t) => `- ${t}`), ...(b.owners ?? []).length ? [`- Needs approval from ${b.owners!.join(", ")}.`] : []];
+  const notes = [
+    ...(b.tradeoffs ?? []).map((t) => `- ${t}`),
+    ...((b.owners ?? []).length ? [`- Needs approval from ${b.owners!.join(", ")}.`] : []),
+    ...(b.notes?.trim() ? [`\n${b.notes.trim()}`] : []),
+  ];
+  const works = passed(b).map((c) => `- ${c.short ?? c.text}`);
+  const failed = b.claims.filter((c) => !passed(b).includes(c)).map((c) => `- ${c.short ?? c.text} (not proven)`);
+  const gaps = [...failed, ...(b.gaps ?? []).map((g) => `- ${g}`)];
   const output = b.output?.trim()
     ? `<details>
 <summary><h4>Test Code Output</h4></summary>
@@ -109,20 +178,21 @@ ${b.description}
 
 ${b.changes}
 
-${mergeOrder}## Test Plan
+${mergeOrder}## What works
 
-${strategy(b)}
+${works.join("\n") || "- Nothing is proven yet."}
+
+## What does not work
+
+${gaps.join("\n") || "- No known gaps."}
+
+## Test Plan
+
+${testPlan(b)}
+
+${shotTable(b.shots ?? {})}${notes.length ? `## Reviewer notes\n\n${notes.join("\n")}\n\n` : ""}## Checklist
 
 ${checklist(b).join("\n")}
-
-${shotTable(b.shots ?? {})}${notes.length ? `## Reviewer notes\n\n${notes.join("\n")}\n\n` : ""}<details>
-<summary><h4>Test Code</h4></summary>
-
-${b.specs.length} proof test files (not in the diff)
-
-${specs}
-
-</details>
 
 ${output}🤖 Generated with [Claude Code](https://claude.com/claude-code)
 `;
@@ -236,7 +306,24 @@ function ownersOf(worktree: string, files: string[]): string[] {
 
 export type ShipResult = { url: string; number: number; gate: GateResult; table: string; body: string };
 
-export async function ship(task: Task, worktree: string, runMdText: string, log: (l: string) => void, stackTasks: Task[] = [], output: string | null = null, changesText: string | null = null): Promise<ShipResult> {
+export function runsOf(claims: Claim[], files: string[], folder: string, runMdText: string): Run[] {
+  const read = (f: string) => (existsSync(join(folder, "proof", f)) ? readFileSync(join(folder, "proof", f), "utf8").split("\n") : []);
+  const testLog = read("test.log");
+  const pwLog = read("run.log");
+  const summary = testLog.filter((l) => /\b\d+ (passed|failed)\b/.test(l)).at(-1);
+  return claims.flatMap((c) => {
+    const file = files.find((f) => (testFileClaim(f) ?? f.match(/^(c\d+)\.spec\./i)?.[1]?.toUpperCase()) === c.id);
+    if (!file) return [];
+    if (c.proof === "test") {
+      const cmd = fillTest(parseTest(runMdText), [`${PROOF_DIR}/${file}`], "junit.xml");
+      const out = [...testLog.filter((l) => l.includes(file)), ...(summary ? [summary] : [])].join("\n");
+      return [{ claim: c.id, cmd, out }];
+    }
+    return [{ claim: c.id, cmd: `npx playwright test ${file}`, out: pwLog.filter((l) => l.includes(file)).map((l) => l.replace(/\bC\d+:\s*/g, "")).join("\n") }];
+  });
+}
+
+export async function ship(task: Task, worktree: string, runMdText: string, log: (l: string) => void, stackTasks: Task[] = [], output: string | null = null, changesText: string | null = null, repo = ""): Promise<ShipResult> {
   if (!task.branch || !task.base) throw new ShipRefused(`task ${task.id} has no branch or base`);
   if (!task.context.trim() || !task.description.trim()) throw new ShipRefused("the task has no context or description: run awb stack set again with both fields");
   if (!existsSync(task.folder)) throw new ShipRefused("no proof yet: run awb prove first");
@@ -252,16 +339,10 @@ export async function ship(task: Task, worktree: string, runMdText: string, log:
     .filter((f) => (/\.spec\.(ts|js)$/.test(f) && f !== "seed.spec.ts") || testFileClaim(f))
     .sort()
     .map((name) => ({ name, text: readFileSync(join(tests, name), "utf8") }));
-  const hasBrowser = task.claims.some((c) => c.proof !== "test");
-  const hasTest = task.claims.some((c) => c.proof === "test");
-  const testsLine = [hasBrowser && "`playwright test`", hasTest && `\`${parseTest(runMdText)}\``].filter(Boolean).join(" and ");
+  const runs = runsOf(task.claims, specs.map((s) => s.name), folder, runMdText);
   await run("git", ["fetch", "-q", "origin", `+refs/heads/${task.base}:refs/remotes/origin/${task.base}`], worktree);
   const changed = changesOf(worktree, task.base);
   const changes = changesText?.trim() || changed.map((c) => c.label).join("\n") || "- no file changes";
-  const reportFile = join(folder, "proof", "report.json");
-  const report = existsSync(reportFile) ? JSON.parse(readFileSync(reportFile, "utf8")) : { suites: [] };
-  const specsCount = (s: any): number => (s.specs ?? []).length + (s.suites ?? []).reduce((n: number, x: any) => n + specsCount(x), 0);
-  const counts = { suites: (report.suites ?? []).reduce((n: number, s: any) => n + specsCount(s), 0), tests: gate.rows.reduce((n, r) => n + r.tests, 0) };
   const shotsFile = join(folder, "proof", "shots.json");
   const shots: Record<string, Shot> = existsSync(shotsFile) ? JSON.parse(readFileSync(shotsFile, "utf8")) : {};
   const ticket = ticketOf([task.title, task.branch.toUpperCase(), task.context, task.description]);
@@ -273,8 +354,9 @@ export async function ship(task: Task, worktree: string, runMdText: string, log:
   const title = ticket && !task.title.includes(ticket) ? `${ticket} ${task.title}` : task.title;
   const body = (shotUrls: Record<string, Shot>, number: number | null = null) =>
     prBody({
-      title, ticket, context: task.context, description: task.description, output, changes, claims: task.claims, gate, tests: testsLine, specs,
-      shots: shotUrls, checks, counts, baseRan: existsSync(join(folder, "proof", "base-report.json")) || existsSync(join(folder, "proof", "base-junit.xml")), tradeoffs, owners,
+      title, ticket, context: task.context, description: task.description, output, changes, claims: task.claims, gate, runs,
+      gaps: task.gaps, notes: task.notes, repo,
+      shots: shotUrls, checks, baseRan: existsSync(join(folder, "proof", "base-report.json")) || existsSync(join(folder, "proof", "base-junit.xml")), tradeoffs, owners,
       stack: stackTasks.map((t) => ({ title: t.title, pr: t.id === task.id ? number : t.pr_number, current: t.id === task.id })),
     });
 

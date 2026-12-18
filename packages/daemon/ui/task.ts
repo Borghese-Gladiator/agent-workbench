@@ -27,7 +27,7 @@ function RetryTask({ t, setMsg, reload }: { t: Json; setMsg: (m: Msg) => void; r
       setMsg([(err as Error).message, true]);
     }
   };
-  return html`<button class="primary" onClick=${retry}>Retry task</button>`;
+  return html`<button class="primary" onClick=${retry}>Retry</button>`;
 }
 
 async function streamRewrite(t: Json, ids: string[], setOut: (s: string) => void) {
@@ -88,6 +88,7 @@ function Rewrite({ t, setMsg }: { t: Json; setMsg: (m: Msg) => void }) {
 }
 
 function ClaimRow({ c, r, t, reload }: { c: Json; r?: Json; t: Json; reload: () => void }) {
+  const hasTest = c.carried ? null : !t.missing_tests.includes(c.id);
   const status = r?.status ?? "waiting";
   const failed = status === "FAIL";
   const [busy, setBusy] = useState(false);
@@ -102,10 +103,14 @@ function ClaimRow({ c, r, t, reload }: { c: Json; r?: Json; t: Json; reload: () 
     setBusy(false);
     reload();
   };
-  return html`<details class="ev claim" id=${"claim-" + c.id}><summary style="grid-template-columns: 56px 90px 1fr auto">
+  return html`<details class="ev claim" id=${"claim-" + c.id} open=${failed}><summary style="grid-template-columns: 72px 90px 1fr auto">
       <b class="mono">${c.id}</b><${Chip} s=${status} label=${r ? undefined : "Not run"} /><span>${c.text}${reasonText ? html`<span class="note FAIL">${reasonText}</span>` : null}</span>
-      ${failed ? html`<button disabled=${busy} onClick=${rewrite}>Rewrite this test</button>` : null}</summary>
+      ${failed && !c.carried ? html`<button disabled=${busy} onClick=${rewrite}>Rewrite this test</button>` : null}</summary>
     <div style="padding: 4px 4px 12px">
+      ${hasTest === null ? null : html`<p class=${hasTest ? "muted" : "FAIL"}>${hasTest ? "Test file written." : "No test file."}</p>`}
+      ${failed ? html`<p>Reason: <span class="FAIL">${reasonText || "no reason saved"}</span></p>` : null}
+      ${failed && error ? html`<pre class="wrap" aria-label=${"Test output of " + c.id}>${error.replace(/\u001b\[[0-9;]*m/g, "")}</pre>` : null}
+      ${failed && c.proof === "test" && t.test_log ? html`<details><summary>Test log</summary><pre class="wrap">${t.test_log.replace(/\u001b\[[0-9;]*m/g, "")}</pre></details>` : null}
       ${videos.length ? html`<p><a href=${file(videos.at(-1)!)} target="_blank">Open video</a>${traces.length ? html` <span class="muted">· open the trace with</span> <code>npx playwright show-trace ${traces.at(-1)}</code>` : null}</p>` : null}
       ${videos.map((v: string) => html`<video controls preload="metadata" src=${file(v)}></video>`)}
       ${traces.map(
@@ -190,7 +195,15 @@ export function TaskView({ d, id, tab }: { d: Data; id: string; tab: string }) {
   const writer = t.transcripts.find((f: string) => f.endsWith("writer.jsonl"));
   const g = lastGate(t);
   const rows: Json[] = g ? g.result.rows : [];
-  const passed = rows.filter((r) => r.status === "PASS").length;
+  const carriedText = (id: string) => {
+    const [label, cid] = id.split("/");
+    const below = t.stack?.tasks.find((x: Json) => "T" + (x.position + 1) === label);
+    const c = below?.claims.find((x: Json) => x.id === cid);
+    return (c?.text ?? id) + " (claim of the task below: " + (below?.title ?? label) + ")";
+  };
+  const claimRows: Json[] = [...t.claims, ...rows.filter((r) => !t.claims.some((c: Json) => c.id === r.id)).map((r) => ({ id: r.id, text: carriedText(r.id), carried: true }))];
+  const passed = claimRows.filter((c) => rows.find((r) => r.id === c.id)?.status === "PASS").length;
+  const tested = t.claims.length - t.missing_tests.length;
   const errors = t.log.filter((l: Json) => l.level === "error").length;
   const failedIds = rows.filter((r) => r.status === "FAIL").map((r) => r.id);
   const failedRows = rows.filter((r) => r.status === "FAIL");
@@ -201,9 +214,9 @@ export function TaskView({ d, id, tab }: { d: Data; id: string; tab: string }) {
 
   const overview = html`<section class="panel">
       <p><${Branch} b=${t.branch} /> <span class="muted">into</span> <${Branch} b=${t.base} /></p>
-      <p>${t.pr_url ? html`<a href=${t.pr_url} target="_blank">Open draft PR #${t.pr_number}</a>` : html`<span class="muted">No PR yet.</span>`}
-        ${g ? html` <span class="muted">· last gate</span> <${Pass} pass=${g.pass} />` : html` <span class="muted">· no gate has run</span>`}</p>
-      ${t.writer_end ? html`<p class="muted">Test writer ended: <span class=${t.writer_end.startsWith("success") ? "PASS" : "FAIL"}>${t.writer_end}</span></p>` : null}
+      <p>${t.pr_url ? null : html`<span class="muted">No PR yet · </span>`}
+        ${g ? html`<span class="muted">last gate</span> <${Pass} pass=${g.pass} />` : html`<span class="muted">no gate has run</span>`}</p>
+      ${t.writer_end ? html`<p class="muted">Test writer ended: <span class=${t.writer_end.startsWith("success") ? "PASS" : "FAIL"}>${t.writer_end}</span> · <span class=${tested < t.claims.length ? "FAIL" : ""}>test files for ${tested} of ${t.claims.length} claims</span></p>` : null}
     </section>
     ${t.code_reviews?.length ? html`<h2>Code review</h2>${t.code_reviews.map((r: Json) => html`<section class="panel">
       <p><a href=${t.pr_url ?? r.url} target="_blank">${r.url}</a> <span class="muted">· ${r.state}</span>
@@ -215,7 +228,7 @@ export function TaskView({ d, id, tab }: { d: Data; id: string; tab: string }) {
         : html`<p class="muted">${r.state === "running" ? "The review is running." : "No review notes."}</p>`}
     </section>`)}` : null}
     <h2>Claims</h2>
-    ${t.claims.map((c: Json) => html`<${ClaimRow} key=${c.id} c=${c} r=${rows.find((x) => x.id === c.id)} t=${t} reload=${load} />`)}
+    ${claimRows.map((c: Json) => html`<${ClaimRow} key=${c.id} c=${c} r=${rows.find((x) => x.id === c.id)} t=${t} reload=${load} />`)}
     <details><summary>Proof tests (${t.specs.length})</summary>
       ${t.specs.map((s: Json) => html`<h3 class="mono">${s.name}</h3><pre>${s.text}</pre>`)}</details>
     <details><summary>Technical details</summary>
@@ -246,17 +259,34 @@ export function TaskView({ d, id, tab }: { d: Data; id: string; tab: string }) {
     setTimeout(() => document.getElementById("claim-" + failedIds[0])?.scrollIntoView(), 50);
   };
 
-  return html`<${Page} crumbs=${[["Tasks", "#/tasks"], [t.title]]} title=${html`${t.title} <${Chip} s=${t.status} />`}
-      actions=${t.status === "failed" ? html`<${DropTask} t=${t} setMsg=${setMsg} />` : null}>
-    ${t.status === "failed" && t.fail_reason
-      ? html`<div class="callout" role="alert"><b>${t.fail_reason}</b>
+  const reason = String(t.fail_reason ?? "");
+  const errLog = t.log.filter((l: Json) => l.level === "error").map((l: Json) => l.error ?? l.reason).filter(Boolean).join("\n");
+  const fr = failedRows[0];
+  const step: [string, string, string] = fr
+    ? ["Claim " + fr.id, claimRows.find((c) => c.id === fr.id)?.text ?? fr.id, [...fr.reasons, ...(fr.error ? [typeof fr.error === "string" ? fr.error : fr.error.message] : [])].join("\n")]
+    : g && !g.pass
+      ? ["Gate", "The gate", (g.result.reasons ?? []).join("\n") || reason]
+      : /setup/i.test(reason)
+        ? ["Setup", "Setup", setupLog || reason]
+        : /ship/i.test(reason)
+          ? ["Ship", "awb ship", errLog || reason]
+          : ["Session", "The task session", errLog || reason];
+
+  return html`<${Page} crumbs=${[["Tasks", "#/tasks"], [t.title]]} title=${html`${t.title} <${Chip} s=${t.status} />`}>
+    ${t.status === "failed"
+      ? html`<section class="callout" role="alert" aria-label="Next step">
+          <p class="muted">Failing step: ${step[0]}</p>
+          <h2 class="step">${step[1]}</h2>
+          <pre class="wrap" aria-label="Failing step log">${step[2].replace(/\u001b\[[0-9;]*m/g, "") || "no log saved"}</pre>
+          ${reason ? html`<b>${reason}</b>` : null}
           <span class="note">${failedIds.length ? html`Failed claims: <a href=${"#claim-" + failedIds[0]} onClick=${goToClaim}>${failedIds.join(", ")}</a>. ` : ""}${envError ? "The same error happens on the base commit, so the environment is the likely cause: " + envError + ". Fix the environment, then retry the task." : "Retry the task, or rewrite the proof tests in Verification."}</span>
-          <p><${RetryTask} t=${t} setMsg=${setMsg} reload=${load} /></p></div>`
+          <div class="toolbar"><${RetryTask} t=${t} setMsg=${setMsg} reload=${load} /> <${DropTask} t=${t} setMsg=${setMsg} /></div></section>`
       : null}
+    ${t.pr_url ? html`<section class="panel" aria-label="Pull request"><a class="pr-link" href=${t.pr_url} target="_blank">Open PR #${t.pr_number}</a></section>` : null}
     ${msg[0] ? html`<p class=${msg[1] ? "FAIL" : "muted"} role="status">${msg[0]}</p>` : null}
     <${Stats}>
       <${Stat} label="Attempts" value=${t.attempts.length} />
-      <${Stat} label="Claims passed" value=${rows.length ? passed + " / " + rows.length : "none"} tone=${rows.length && passed < rows.length ? "FAIL" : ""} />
+      <${Stat} label="Claims passed" value=${rows.length ? passed + " / " + claimRows.length : "none"} tone=${rows.length && passed < claimRows.length ? "FAIL" : ""} />
       <${Stat} label="Cost" value=${usd(t.cost_usd) + " USD"} />
       <${Stat} label="Time" value=${ago(from, to)} />
     <//>

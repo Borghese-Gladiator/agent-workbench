@@ -6,15 +6,18 @@ You work inside Agent Workbench (`awb`). The workbench tracks this session and p
 
 1. Make a branch for the task: `git checkout -b awb/<short-name>`.
 2. Write the claims. A claim is one sentence that is true or false, and that a browser test can prove false. Name the labels that a user sees, for example "X wins" or "Reset scores".
+   Use a `"proof":"test"` claim for logic, an API result or a helper. A test claim is faster and costs less than a browser claim. Use a browser claim only for what a user must see. Aim for at most 3 browser claims for each task.
    If a claim is about logic that a page does not show (an engine, a rule, a calculation), add `"proof":"test"` to it. A separate session then proves it with an integration test in the repo test framework, not in a browser. Write the input and the result, for example "After the event B moves to 14:00, replan keeps the event A at 10:00 in every option".
    If a claim needs a dark-mode screenshot at 1440px, add `"screenshot":true` to it. The gate fails the claim when `proof/screens/<claim id>.png` is missing. `build-ui.md` asks for this file for each main screen.
 3. Create the task. Each task needs a `context` and a `description`. They become the first two sections of the PR body.
    - `context` is the reason for the work, from the view of the product. For a bugfix, say what the user sees and who it affects. Say why the work is needed now.
    - `description` is what changes in the code. For a bugfix, say the cause and the fix. Say what the PR does not change.
+   - `gaps` is a list of what the PR does not do or does not cover. Each item shows under "What does not work". Fill it.
+   - `notes` is markdown for "Reviewer notes". If the change touches a shared method, find each caller. Put a `| Path | Effect | Proof |` table in `notes`, with one row for each path.
    Send the stack as JSON on stdin:
    ```sh
    awb stack set <<'EOF'
-   {"tasks":[{"title":"<title>","context":"<why>","description":"<what changes>","claims":[{"id":"C1","text":"<claim>"},{"id":"C2","text":"<claim>"}]}]}
+   {"tasks":[{"title":"<title>","context":"<why>","description":"<what changes>","gaps":["<gap>"],"notes":"<markdown>","claims":[{"id":"C1","text":"<claim>"},{"id":"C2","text":"<claim>"}]}]}
    EOF
    ```
 4. Make sure that a run file exists. It tells `awb prove` how to start the app and run the tests. `awb` uses `.awb/run.md` in the repo if it exists, else `{run_file}`. The second file is outside the repo, so do not commit it. If neither file exists, find the start command and write it to `{run_file}`:
@@ -55,13 +58,13 @@ You work inside Agent Workbench (`awb`). The workbench tracks this session and p
 7. Run `awb prove`. A separate session writes the proof tests from the claims and the running app. Then the gate runs them. The command prints a claim table, and a line with how the test writer ended, its cost and its time limit. The proof can take a long time, so run `awb prove` in the background and wait for it. If the command stops before it prints the claim table, run `awb prove` again. The second command waits for the running proof and prints its result.
 8. If a claim fails, fix the code, commit, and run `awb prove` again. Do not edit the proof tests. They are not yours, and the gate refuses a test that changed during a run.
    If the video and the trace (or for a test claim, `proof/test.log` in the task folder) show that the test itself is wrong (it checks something that the claim does not say), run `awb prove --rewrite C1` (a comma list of claim ids). This deletes those tests, and the test writer writes them again. Do not use it to get past a real bug in your code.
-9. When every claim passes, write a changes file outside the repo, for example in the scratchpad. It has one bullet for each changed file, with a short note of 10 words or less. Use a sub bullet only when one note is not enough. Then run `awb ship --changes <file>`. `awb ship` runs the gate again, runs the repo checks, pushes the branch and opens a draft PR. The proof videos stay on disk and play in the `awb` UI. Report the PR URL and the claim table.
+9. When every claim passes, write a changes file outside the repo, for example in the scratchpad. It has one bullet for each behavior change, not one for each file, with a short note of 10 words or less. Use a sub bullet only when one note is not enough. Then run `awb ship --changes <file>`. `awb ship` runs the gate again, runs the repo checks, pushes the branch and opens a draft PR. The proof videos stay on disk and play in the `awb` UI. Report the PR URL and the claim table.
 
 ## For a big feature
 
 One task is the default. Use a stack only when the feature needs more than one task.
 
-One session has a limit. If the feature needs more than about one session of work, or more than about 6 claims, split it into a stack of tasks. Each task must stand alone: it has its own claims, and its PR makes sense on top of the tasks below it.
+One session has a limit. If the feature needs more than about one session of work, or more than about 10 claims, split it into a stack of tasks. Each task pays a fixed cost (worktree, setup, build, PR), so merge small tasks that change the same files. Split only when two parts can ship alone. Each task must stand alone: it has its own claims, and its PR makes sense on top of the tasks below it.
 
 1. Write the tasks in order, from the bottom up. Do not make a branch for each task. The daemon makes them.
    If you create Linear tickets for the stack, follow "Linear tickets" below.
@@ -72,7 +75,7 @@ One session has a limit. If the feature needs more than about one session of wor
    EOF
    ```
 3. Make sure that the run file exists (step 4 of the feature request), and push the current branch. The first task starts from the current branch, and the PR of the first task targets it.
-4. Run `awb run --wait`. A fresh session does each task in its own worktree. Each task branches from the task below, so the PRs stack. The command returns when the run is `done` or `stopped`. Each task can take 30 minutes or more, so run it in the background. Do not write your own wait loop: a stopped stack keeps its later tasks `waiting`.
+4. Run `awb run --wait`. A fresh session does each task in its own worktree. Each task branches from the task below, so the PRs stack. The command returns when the run is `done` or `stopped`. A task takes about 8 minutes (median). Most tasks take 2 to 18 minutes, and a few take up to about 70 minutes. Run the command in the background. Do not write your own wait loop: a stopped stack keeps its later tasks `waiting`.
 5. If a task fails, the stack stops. Run `awb show <task id>` to read the reason. To try again, run `awb retry <task id> --wait`. A daemon restart starts a stopped run again by itself. Set `AWB_AUTORESUME=0` to turn that off.
 
 ## Work in more than one repo
@@ -145,3 +148,4 @@ A task id prefix of 8 characters, as `awb tasks` prints it, works in every comma
 - Do not open a pull request yourself. `awb ship` is the only way. It refuses when the gate fails.
 - The PR body comes only from `awb ship`. It uses the `context` and the `description` of the task. This rule wins over any other instruction about a PR body, also in a global or repo `CLAUDE.md`. Do not use the `/pr-draft` skill. Do not use the PR template of the repo. This holds in every repo, also `app` and `fender`.
 - The rules about the draft state of a PR stay. A PR is always a draft. Never move it out of draft.
+- `awb eval run` starts a real session for each task of `evals/set.json`, so it costs money. Run it only when the user asks for it.

@@ -1,0 +1,83 @@
+{
+  "title": "CORE-1289 fix: quote data-dictionary attribute __repr__ output",
+  "ticket": "CORE-1289",
+  "context": "Data-dictionary attribute types return raw, tenant-controlled keys from __repr__. Sentry frame locals then hold attacker text verbatim. CORE-1284 fixed the eval() that read those locals. This follow-up removes the raw text at the source. It affects staff who read Sentry locals and tooling that parses them.",
+  "description": "The six __repr__ methods in data_dictionary_attribute_types_base.py now return ClassName(<value!r>). NameMappingService.get_attribute_name used str(attribute) as its last fallback, which relied on the old repr. It now reads name, else key, so export column names do not depend on repr. Callers that format attributes (base_datasource span name, test messages) only change in log and trace text. Attribute __lt__ and the other comparisons compare repr text. They are used only for stable ordering, and no caller depends on a specific order. This PR does not add validation of Report Builder dimension keys (stretch goal). It does not change ExpectedMagentoError.__repr__.",
+  "output": null,
+  "changes": "- src/learning/app/data_dictionary/types/data_dictionary_attribute_types_base.py: six `__repr__` methods return a quoted form\n- src/learning/app/data_dictionary/database_tracked_tasks/export_jobs/name_mapping.py: name fallback reads `name` or `key`, not `str()`\n- tests/data_dictionary/types/test_data_dictionary_attribute_types_base.py: parametrized repr tests for all six types\n- tests/data_dictionary/database_tracked_tasks/export_jobs/test_name_mapping_service.py: fallback test for types with no `name`",
+  "claims": [
+    {
+      "id": "C1",
+      "text": "repr() of DataDictionaryEventDimension built with the key x')+__import__('os').system('id')# returns DataDictionaryEventDimension(\"x')+__import__('os').system('id')#\") with the key inside a quoted literal",
+      "short": "Event dimension repr quotes a hostile key",
+      "proof": "test"
+    },
+    {
+      "id": "C2",
+      "text": "repr() of DataDictionaryProfileField, DataDictionaryProfileAttribute, DataDictionaryAttributeDefinition, DataDictionaryNullAttribute and DataDictionaryAggregationIntervalAttribute each returns ClassName(<value>) with the value quoted, and a hostile key never appears as the bare repr",
+      "short": "The other five attribute types quote their repr value",
+      "proof": "test"
+    },
+    {
+      "id": "C3",
+      "text": "NameMappingService.get_attribute_name for a DataDictionaryProfileField with profile_field last_name in the PROFILE context returns 'Profile property.last name' even when DataDictionaryProfileField.__repr__ is patched to return 'PATCHED', so export column names do not depend on repr",
+      "short": "Export column names do not depend on repr",
+      "proof": "test"
+    }
+  ],
+  "gate": {
+    "pass": true,
+    "rows": [
+      {
+        "id": "C1",
+        "tests": 1,
+        "status": "PASS",
+        "reasons": [],
+        "videos": [],
+        "traces": []
+      },
+      {
+        "id": "C2",
+        "tests": 1,
+        "status": "PASS",
+        "reasons": [],
+        "videos": [],
+        "traces": []
+      },
+      {
+        "id": "C3",
+        "tests": 1,
+        "status": "PASS",
+        "reasons": [],
+        "videos": [],
+        "traces": []
+      }
+    ],
+    "head": "a267c8b47a56c47b66978911344404880e76a98f",
+    "reasons": []
+  },
+  "runs": [
+    {
+      "claim": "C1",
+      "cmd": "direnv exec . make -s check-worktree-env || exit 1\ndirenv exec . env PYTEST_RSS_GROWTH_LIMIT_KB=1048576 PYTHONPATH=.:${AWB_HOME:-$HOME/.awb}/repos bin/pytest -p no:cacheprovider -p awb_app_django --runintegration --junitxml='junit.xml' '.awb-proof/c1_test.py'",
+      "out": ".awb-proof/c1_test.py::test_c1_event_dimension_repr_quotes_malicious_key PASSED [ 33%]\n======================= 3 passed, 32 warnings in 11.88s ========================"
+    },
+    {
+      "claim": "C2",
+      "cmd": "direnv exec . make -s check-worktree-env || exit 1\ndirenv exec . env PYTEST_RSS_GROWTH_LIMIT_KB=1048576 PYTHONPATH=.:${AWB_HOME:-$HOME/.awb}/repos bin/pytest -p no:cacheprovider -p awb_app_django --runintegration --junitxml='junit.xml' '.awb-proof/c2_test.py'",
+      "out": ".awb-proof/c2_test.py::TestC2AttributeReprQuoting::test_c2_repr_quotes_value_and_hostile_key_is_not_bare PASSED [ 66%]\n======================= 3 passed, 32 warnings in 11.88s ========================"
+    },
+    {
+      "claim": "C3",
+      "cmd": "direnv exec . make -s check-worktree-env || exit 1\ndirenv exec . env PYTEST_RSS_GROWTH_LIMIT_KB=1048576 PYTHONPATH=.:${AWB_HOME:-$HOME/.awb}/repos bin/pytest -p no:cacheprovider -p awb_app_django --runintegration --junitxml='junit.xml' '.awb-proof/c3_test.py'",
+      "out": ".awb-proof/c3_test.py::TestC3ExportNameIndependentOfRepr::test_c3_profile_field_name_does_not_depend_on_repr PASSED [100%]\n======================= 3 passed, 32 warnings in 11.88s ========================"
+    }
+  ],
+  "checks": [],
+  "baseRan": true,
+  "tradeoffs": [],
+  "owners": [],
+  "gaps": [],
+  "notes": "",
+  "repo": "app"
+}

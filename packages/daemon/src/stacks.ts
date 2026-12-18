@@ -12,6 +12,8 @@ export type Task = {
   context: string;
   description: string;
   claims: Claim[];
+  gaps: string[];
+  notes: string;
   status: TaskStatus;
   branch: string | null;
   base: string | null;
@@ -21,7 +23,19 @@ export type Task = {
   fail_reason: string | null;
 };
 
-export type TaskRow = Task & { repo: string; created_at: string; failed_claims: string[]; last_gate_at: string | null };
+export type TaskRow = Task & { repo: string; created_at: string; failed_claims: string[]; last_gate_at: string | null; end_state: EndState };
+
+export const END_STATES = ["gate failed", "gate passed, no PR", "PR open (draft)", "PR merged", "PR closed, not merged", "failed, no gate", "no gate yet"] as const;
+export type EndState = (typeof END_STATES)[number];
+
+export function endState(t: Pick<Task, "status" | "pr_url">, gatePass: boolean | null): EndState {
+  if (t.status === "merged") return "PR merged";
+  if (t.status === "closed") return "PR closed, not merged";
+  if (t.pr_url) return "PR open (draft)";
+  if (gatePass === true) return "gate passed, no PR";
+  if (gatePass === false) return "gate failed";
+  return t.status === "failed" ? "failed, no gate" : "no gate yet";
+}
 
 export type TaskFilter = { repo?: string; status?: TaskStatus[]; since?: string };
 
@@ -43,7 +57,7 @@ export const FINISHED: string[] = ["done", "merged", "closed"];
 
 export type Stack = { id: string; repo: string; base: string | null; version: number; created_at: string; tasks: Task[] };
 
-export type TaskInput = { id?: string; title: string; context: string; description: string; claims: Claim[] };
+export type TaskInput = { id?: string; title: string; context: string; description: string; claims: Claim[]; gaps?: string[]; notes?: string };
 
 export type StackChanges = { added: string[]; removed: string[]; changed: string[]; moved: string[] };
 
@@ -99,6 +113,7 @@ export function migrateStacks(db: DatabaseSync) {
   if (!stackCols.includes("base")) db.exec("ALTER TABLE stacks ADD COLUMN base TEXT;");
   if (!cols.includes("fail_reason")) db.exec("ALTER TABLE tasks ADD COLUMN fail_reason TEXT;");
   if (!cols.includes("context")) db.exec("ALTER TABLE tasks ADD COLUMN context TEXT NOT NULL DEFAULT ''; ALTER TABLE tasks ADD COLUMN description TEXT NOT NULL DEFAULT '';");
+  if (!cols.includes("gaps")) db.exec("ALTER TABLE tasks ADD COLUMN gaps TEXT NOT NULL DEFAULT '[]'; ALTER TABLE tasks ADD COLUMN notes TEXT NOT NULL DEFAULT '';");
   const attemptCols = (db.prepare("PRAGMA table_info(attempts)").all() as { name: string }[]).map((c) => c.name);
   if (!attemptCols.includes("writer_usd")) db.exec("ALTER TABLE attempts ADD COLUMN writer_usd REAL;");
   db.exec(`
@@ -140,6 +155,9 @@ export function validateTasks(tasks: unknown): TaskInput[] {
         throw new StackError(`task ${i}: claim ${c.id} short must be a non-empty string`, 400);
       ids.add(c.id);
     }
+    if (t.gaps !== undefined && (!Array.isArray(t.gaps) || t.gaps.some((g: unknown) => typeof g !== "string" || !g.trim())))
+      throw new StackError(`task ${i}: gaps must be a list of non-empty strings`, 400);
+    if (t.notes !== undefined && typeof t.notes !== "string") throw new StackError(`task ${i}: notes must be a string`, 400);
     return {
       id: typeof t.id === "string" ? t.id : undefined,
       title: t.title.trim(),
@@ -152,12 +170,14 @@ export function validateTasks(tasks: unknown): TaskInput[] {
         ...(c.proof === "test" ? { proof: "test" as const } : {}),
         ...(c.screenshot === true ? { screenshot: true as const } : {}),
       })),
+      gaps: (t.gaps ?? []).map((g: string) => g.trim()),
+      notes: (t.notes ?? "").trim(),
     };
   });
 }
 
 export function createStacks(db: DatabaseSync, taskFolder: (taskId: string) => string) {
-  const row = (r: any): Task => ({ ...r, claims: JSON.parse(r.claims) });
+  const row = (r: any): Task => ({ ...r, claims: JSON.parse(r.claims), gaps: JSON.parse(r.gaps ?? "[]"), notes: r.notes ?? "" });
   const q = {
     stack: db.prepare("SELECT * FROM stacks WHERE id = ?"),
     tasks: db.prepare("SELECT * FROM tasks WHERE stack_id = ? ORDER BY position"),
@@ -182,9 +202,9 @@ export function createStacks(db: DatabaseSync, taskFolder: (taskId: string) => s
     ),
     bump: db.prepare("UPDATE stacks SET version = version + 1 WHERE id = ?"),
     addTask: db.prepare(
-      "INSERT INTO tasks (id, stack_id, position, title, context, description, claims, status, branch, base, folder, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, 'waiting', ?, ?, ?, ?)",
+      "INSERT INTO tasks (id, stack_id, position, title, context, description, claims, gaps, notes, status, branch, base, folder, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'waiting', ?, ?, ?, ?)",
     ),
-    updTask: db.prepare("UPDATE tasks SET position = ?, title = ?, context = ?, description = ?, claims = ? WHERE id = ?"),
+    updTask: db.prepare("UPDATE tasks SET position = ?, title = ?, context = ?, description = ?, claims = ?, gaps = ?, notes = ? WHERE id = ?"),
     delTask: db.prepare("DELETE FROM tasks WHERE id = ?"),
     delGates: db.prepare("DELETE FROM gate_results WHERE attempt_id IN (SELECT id FROM attempts WHERE task_id = ?)"),
     delAttempts: db.prepare("DELETE FROM attempts WHERE task_id = ?"),
@@ -240,7 +260,7 @@ export function createStacks(db: DatabaseSync, taskFolder: (taskId: string) => s
     stack.tasks.forEach((t, position) => {
       if (t.status === "waiting" && (t.base !== base || t.position !== position)) {
         q.updBase.run(base, t.id);
-        q.updTask.run(position, t.title, t.context, t.description, JSON.stringify(t.claims), t.id);
+        q.updTask.run(position, t.title, t.context, t.description, JSON.stringify(t.claims), JSON.stringify(t.gaps ?? []), t.notes ?? "", t.id);
       }
       base = t.branch;
     });
@@ -275,7 +295,7 @@ export function createStacks(db: DatabaseSync, taskFolder: (taskId: string) => s
           input.tasks.forEach((t, position) => {
             const taskId = randomUUID();
             const branch = input.tasks.length === 1 ? input.branch : taskBranch(t.title, taskId);
-            q.addTask.run(taskId, id, position, t.title, t.context, t.description, JSON.stringify(t.claims), branch, base, taskFolder(taskId), now);
+            q.addTask.run(taskId, id, position, t.title, t.context, t.description, JSON.stringify(t.claims), JSON.stringify(t.gaps ?? []), t.notes ?? "", branch, base, taskFolder(taskId), now);
             changes.added.push(taskId);
             base = branch;
           });
@@ -299,13 +319,14 @@ export function createStacks(db: DatabaseSync, taskFolder: (taskId: string) => s
           if (t.id && !old) throw new StackError(`task ${t.id} is not in stack ${current.id}`, 404);
           if (!old) {
             const taskId = randomUUID();
-            q.addTask.run(taskId, current.id, position, t.title, t.context, t.description, JSON.stringify(t.claims), taskBranch(t.title, taskId), null, taskFolder(taskId), now);
+            q.addTask.run(taskId, current.id, position, t.title, t.context, t.description, JSON.stringify(t.claims), JSON.stringify(t.gaps ?? []), t.notes ?? "", taskBranch(t.title, taskId), null, taskFolder(taskId), now);
             changes.added.push(taskId);
             return;
           }
           const proofOf = (cs: Claim[]) => JSON.stringify(cs.map(({ short: _, ...c }) => c));
           const edited =
-            old.title !== t.title || old.context !== t.context || old.description !== t.description || JSON.stringify(old.claims) !== JSON.stringify(t.claims);
+            old.title !== t.title || old.context !== t.context || old.description !== t.description || JSON.stringify(old.claims) !== JSON.stringify(t.claims) ||
+            JSON.stringify(old.gaps) !== JSON.stringify(t.gaps ?? []) || old.notes !== (t.notes ?? "");
           const shortOnly = edited && old.title === t.title && old.context === t.context && old.description === t.description && proofOf(old.claims) === proofOf(t.claims);
           const moved = old.position !== position;
           if ((edited || moved) && old.status !== "waiting" && !(shortOnly && !moved)) {
@@ -313,7 +334,7 @@ export function createStacks(db: DatabaseSync, taskFolder: (taskId: string) => s
           }
           if (edited) changes.changed.push(old.id);
           if (moved) changes.moved.push(old.id);
-          if (edited || moved) q.updTask.run(position, t.title, t.context, t.description, JSON.stringify(t.claims), old.id);
+          if (edited || moved) q.updTask.run(position, t.title, t.context, t.description, JSON.stringify(t.claims), JSON.stringify(t.gaps ?? []), t.notes ?? "", old.id);
         });
         rebase(current.id, input.base);
         const any = changes.added.length + changes.removed.length + changes.changed.length + changes.moved.length;
@@ -365,6 +386,7 @@ export function createStacks(db: DatabaseSync, taskFolder: (taskId: string) => s
           const result = g && (JSON.parse(g.result) as GateResult);
           t.failed_claims = result ? result.rows.filter((x) => x.status === "FAIL").map((x) => x.id) : [];
           t.last_gate_at = g?.at ?? null;
+          t.end_state = endState(t, result ? result.pass : null);
           return t;
         })
         .filter((t) => (!f.repo || t.repo === f.repo) && (!f.status?.length || f.status.includes(t.status)));

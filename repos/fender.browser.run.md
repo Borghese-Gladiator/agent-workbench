@@ -19,6 +19,18 @@ export CI=true SKIP_DIRENV_NIX_ENFORCEMENT=true
 direnv exec . sh ${AWB_HOME:-$HOME/.awb}/repos/fender-jest-proof.sh {report} {tests}
 ```
 
+## checks
+```sh
+CI=true SKIP_DIRENV_NIX_ENFORCEMENT=true direnv exec . yarn constraints
+CI=true SKIP_DIRENV_NIX_ENFORCEMENT=true direnv exec . yarn exec turbo check-types --filter=[origin/master]...
+CI=true SKIP_DIRENV_NIX_ENFORCEMENT=true direnv exec . yarn exec turbo lint --filter=[origin/master]
+CI=true SKIP_DIRENV_NIX_ENFORCEMENT=true direnv exec . yarn exec turbo format --filter=[origin/master]
+CI=true SKIP_DIRENV_NIX_ENFORCEMENT=true direnv exec . yarn exec turbo check-cycles --filter=[origin/master]
+CI=true SKIP_DIRENV_NIX_ENFORCEMENT=true direnv exec . yarn exec turbo prune-package --filter=[origin/master]
+```
+
+`[origin/master]` selects each package that the branch changes. The `...` on `check-types` adds every package that depends on them, as `fender.md` says.
+
 The setup allows this worktree's `.envrc`, so `turbo`, `yarn` and `node` from nix are on PATH in your shell.
 Do not run `yarn install` again: it is done. If `turbo` is not found, run `eval "$(direnv export bash)"` first.
 
