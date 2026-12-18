@@ -14,7 +14,7 @@
 
 - Video is not uploaded to GitHub. The video stays on disk and plays in the web UI.
 - A PR gets screenshots only. A screenshot uploads with the same `gh` login that opens the draft PR.
-- A PR is always a draft. Only the user moves it out of draft.
+- A PR is always a draft. Only the user moves it out of draft. A click on the "Merge" button in the web UI is a move by the user.
 - One task is the default. A stack is the exception.
 - All skills stay. One plugin, one top-level `skills/` folder.
 - The run file `<repo>.run.md` and the rules file `<repo>.md` stay as two files. The daemon reads the run file. The launcher adds the rules file to the playbook.
@@ -22,6 +22,7 @@
 - Coverage-based claim skipping is removed. The skip never fired in 123 gate results. See `docs/coverage-skip-decision.md`. To bring it back, a real run must keep a claim and save more than 10% of the attempt.
 - The stack limit stays, at most 5 (`MAX_STACKS` in `packages/daemon/src/runner.ts`). Each stack runs its own build, test workers and Claude sessions. 10 stacks at once drove the load to 377 and hung the machine. Do not raise the limit above 5.
 - A browser claim needs a video and a trace. The gate fails a browser claim with "no video or trace" when either one is missing. A `"proof":"test"` claim needs neither.
+- Manage everything locally. Each proof runs on the local stack with local logins. Never use `assetSource` (a deployed build on a real account) or `klaviyo-local-seed`. The proof makes its own data: its script creates the data through the local UI or the local app API. This replaces D1 and D2 in `docs/decision-local-validation.md`. A local copy of a remote service, such as AWS dev, is not in scope.
 - Two tasks in the same file share one database. The unique-title rule in the prompt is enough. Add state isolation only when a real run shows a collision.
 
 ## Order of work
@@ -38,8 +39,9 @@ Each item has a claim for the proof and no open question. Start any of them.
 
 Goal: one working local setup, and every proof uses it. The user manages everything on this machine. An `awb` run does not need an API key or a token in a config file. It uses the logins that the user already has on this machine: `gh auth login`, `s2a-login`, and the OAuth login of each MCP server. `docs/decision-local-validation.md` has the decisions so far. The user starts the stack in their own terminal (D3), and the daemon uses the running URLs.
 
-- [ ] **`awb doctor` checks the local setup.** For each repo, it checks that the app URL and the fender URL answer, that the seed tool `klaviyo-local-seed` exists, and that `gh` is logged in. For each failed check, it prints the exact command to fix it, for example `s2a-login`, then `make up` in `app`. Claim for the proof: with fender stopped, `awb doctor` names fender and prints `yarn dev`, and with all parts running, it prints no failure.
-- [ ] **Fender browser proof on the full local app.** The user wants proof that they can look at: the full local app, not Storybook, with a screenshot in each state. Start from a running local stack (app and fender). Use `klaviyo-local-seed` to put the data in each state that the change touches, for example empty, with data, and error. Take a full-page screenshot in each state. The PR shows the screenshots, one for each state, with the name of the state. `repos/fender.browser.run.md` now starts Storybook. Change it to use the running local URLs. Each run file needs a short note on how to reach each screen, because the test writer cannot read the source. Claim for the proof: one fender task gives a full-page screenshot of the local app in at least 3 states, and the PR body shows each one with its state name.
+- [ ] **`awb doctor` checks the local setup.** For each repo, it checks that the app URL and the fender URL answer, and that `gh` is logged in. For each failed check, it prints the exact command to fix it, for example `s2a-login`, then `make up` in `app`. Claim for the proof: with fender stopped, `awb doctor` names fender and prints `yarn dev`, and with all parts running, it prints no failure.
+- [ ] **A video of each feature, end to end, on the local app.** The user wants proof that they can watch: the full local app (app and fender), not Storybook. The run builds the feature, then records one video that uses it end to end through the UI. The proof script makes its own data through the local UI or the local app API, with no seed tool. It shows each state that the change touches, for example empty, with data, and error. The video plays on the task page in the web UI, and stays on disk. The PR gets one screenshot for each state, with the state name. `repos/fender.browser.run.md` starts Storybook today. Change it to use the running local URLs. Each run file needs a short note on how to reach each screen, because the test writer cannot read the source. Claim for the proof: one fender task gives a video of the local app that plays on the task page, and a screenshot of at least 3 states in the PR body.
+- [ ] **Full proof scripts with results, and a "Copy" button.** Each claim saves its full script (the test, or the backend script) and the full output of its run. The task page shows both, and has a "Copy" button. The button copies one Markdown text: for each claim, the script in a code block, then the command and its output in a code block. The user pastes the text into GitHub. Claim for the proof: on a done task, the button copies Markdown that has each claim's script and output, and the text renders on GitHub with no edit.
 - [ ] **No API key in a skill or a run file.** Find each place that asks for a key or a token, and change it to a local login. Known: `skills/triage/sources/sentry.md` falls back to `SENTRY_AUTH_TOKEN` when the Sentry MCP is not available. Change the fallback to tell the user to log in to the Sentry MCP. Claim for the proof: `grep -rE "_TOKEN|API_KEY" skills repos` finds no instruction to set a key.
 
 ### PR body and evidence
@@ -87,6 +89,7 @@ Goal: one working local setup, and every proof uses it. The user manages everyth
   - Show the PR link at the top of the page, in a large size, when a PR exists.
   Claim for the proof: on a failed task, the page shows the name of the failing step, its log, and the actions. On a task with a PR, the PR link is the most prominent item. This item comes after "The task page contradicts itself".
 - [ ] **Approve or retry a failed claim.** The user can approve a failed claim when the user knows that the failure is acceptable. Today the gate fails the task when a claim fails, and the task cannot ship. The task page shows an "Approve" action for each failed claim, with a required note. An approved claim counts as passed for the gate. The PR body lists it as "Approved by the user, not proven by the run", with the note, and does not list it as passed. The task page shows "Retry task" today. Add "Retry" for one claim. Claim for the proof: on a task with one failed claim, "Approve" lets the task ship, the body marks the claim as approved by the user, and "Retry" for the claim runs that claim only.
+- [ ] **A "Merge" button for the PR on the task page.** The user clicks it to merge the PR of the task into the base branch (`main`, or `master` in the Klaviyo repos). Only a click by the user merges. No agent, skill or scheduled job calls the merge route. A click on a draft PR first moves it out of draft, because GitHub does not merge a draft. The button uses `gh pr merge --merge`, so that the merge makes a merge commit and no rebase. The button shows only when GitHub says the PR can merge. When the PR cannot merge, for example a check failed or a review is missing, the page shows the reason in place of the button. Claim for the proof: on a task with a mergeable PR, one click merges it into the base branch, and the task state becomes `PR merged`. A test fails if any code path other than the button route calls `gh pr merge`.
 - [ ] **PR review of other people's PRs: 3 links in, 3 results out.** `awb review <url> <url> <url>` starts one task for each link. Each task runs the `code-review` skill, which is local and posts nothing. The web UI shows each run and its findings. Build the review as a module, so that other code can reuse it on the PR of the user. The adversarial review after `awb ship` reuses it. Claim for the proof: 3 links give 3 tasks, each task shows its findings in the web UI, and nothing is posted on GitHub.
 - [ ] **An artifact for each PR stack.** When a stack ships, publish one artifact. The artifact has a summary, and a description of the work that was completed, with one collapsible block for each task. The user needs to know what `awb` implemented. The artifact also has a section on what teammates implemented, from the teammates skill (see "unclear"). Write the template first, and show it in the PR for the user to approve. The artifact is not in STE. Claim for the proof: a shipped stack gives an artifact URL, and the URL shows in `awb show`.
 
@@ -140,12 +143,6 @@ Goal: one working local setup, and every proof uses it. The user manages everyth
 ## Unclear: needs an answer first
 
 Each item has a **Question**, or waits for another item. Answer first. Then move the item up to the clear list. A **Suggested answer** is a proposal. To accept it, say so, and the item moves up.
-
-### Local setup
-
-- [ ] **Manage everything locally: the scope.**
-  - **Question:** Does "everything" also mean local copies of remote services, for example a local database in place of AWS dev? Or does it mean only that each tool uses a local login and the stack runs on this machine?
-  - **Suggested answer:** Only local logins and a local stack. The app stack needs AWS dev today, and a local copy of AWS dev is a large project. Do it only when a login that expires blocks a real run.
 
 ### Windows
 
