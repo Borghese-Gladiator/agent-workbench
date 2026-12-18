@@ -113,6 +113,7 @@ async function runBaseTests(task: Task, folder: string, worktree: string, testCm
 async function runBaseBrowser(task: Task, folder: string, worktree: string, runMd: RunMd, deps: ProveDeps, seed?: Seed): Promise<void> {
   const sha = mergeBase(worktree, task.base);
   if (!sha) return deps.log(`base screenshots skipped: no merge base with ${task.base ?? "(no base)"}`);
+  if (!runMd.start || !runMd.url.includes("{port}")) return deps.log("base screenshots skipped: the app url is fixed, so the base run would show the head app");
   if (git(worktree, "status", "--porcelain") !== "") return deps.log("base screenshots skipped: the worktree has uncommitted changes");
   const head = git(worktree, "rev-parse", "HEAD");
   const branch = git(worktree, "rev-parse", "--abbrev-ref", "HEAD");
@@ -262,6 +263,7 @@ export async function prove(task: Task, worktree: string, runMdText: string, dep
         if (existsSync(baseFile)) {
           for (const [id, path] of Object.entries(shotsFromReport(JSON.parse(readFileSync(baseFile, "utf8")), browserClaims))) shots[id] = { ...shots[id], base: path };
         }
+        for (const [id, s] of Object.entries(shots)) if (s.base && s.head && readFileSync(s.base).equals(readFileSync(s.head))) delete shots[id];
       }
       writeFileSync(join(proof, "shots.json"), JSON.stringify(shots));
     }
