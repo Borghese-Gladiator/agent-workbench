@@ -108,6 +108,8 @@ label.box { display: inline-flex; gap: 6px; align-items: center; margin-right: 1
 .callout { background: var(--surface); border-left: 3px solid var(--bad); border-radius: var(--r); padding: 12px 16px; margin: 0 0 16px; }
 .callout.warn { border-left-color: var(--warn); }
 .callout b { overflow-wrap: anywhere; }
+.callout .step { margin: 2px 0 8px; }
+.pr-link { font-size: 22px; font-weight: 600; }
 .empty { color: var(--dim); text-align: center; padding: 16px 0; margin: 0; }
 .panel { background: var(--surface); border-radius: var(--r); padding: 14px 16px; margin: 0 0 12px; }
 

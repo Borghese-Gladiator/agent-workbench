@@ -316,7 +316,7 @@ test("the failed task shows one failure message, the tabs, and the actions", asy
   await expect(h1(page)).toContainText("Footer");
   await expect(page.getByRole("alert")).toContainText(/the gate failed at \w+: C2 not passed/);
   await expect(page.getByText(/the gate failed at \w+: C2 not passed/)).toHaveCount(1);
-  await expect(page.getByRole("button", { name: "Retry task" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Retry", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Drop" })).toBeVisible();
   await expect(page.getByRole("group", { name: "Summary" })).toContainText("Claims passed");
   await expect(page.getByRole("link", { name: "Tasks", exact: true }).first()).toBeVisible();
@@ -345,7 +345,7 @@ for (const sameOnBase of [true, false]) {
     if (sameOnBase) await expect(alert).toContainText("the environment is the likely cause");
     else await expect(alert).not.toContainText("environment");
     await expect(alert).toContainText(sameOnBase ? "Fix the environment, then retry the task." : "Retry the task, or rewrite the proof tests in Verification.");
-    await expect(page.getByRole("button", { name: "Retry task" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Retry", exact: true })).toBeVisible();
     await expect(page.locator("details.claim").filter({ hasText: "C2" })).toContainText(error);
     await page.getByRole("tab", { name: "Verification" }).click();
     await expect(page.getByRole("cell").filter({ hasText: error })).toBeVisible();
@@ -417,7 +417,7 @@ test("Rewrite test, in Verification, removes the test of a claim and runs the re
 test("Retry runs only the failed task, and the run view follows it", async ({ page }) => {
   writeFileSync(join(WORK, "fix-footer"), "");
   await page.goto(`/#/task/${T2}`);
-  await page.getByRole("button", { name: "Retry task" }).click();
+  await page.getByRole("button", { name: "Retry", exact: true }).click();
   await expect(page.getByText("Retried. The run starts again.")).toBeVisible();
   await nav(page, "Runs").click();
   const newest = page.getByRole("table").first().getByRole("row").nth(1);
@@ -464,9 +464,9 @@ test("Drop removes the failed task from its stack", async ({ page }) => {
 test("a task that is not failed has no action buttons", async ({ page }) => {
   await page.goto(`/#/task/${T1}`);
   await expect(h1(page)).toContainText("Scoreboard");
-  await expect(page.getByRole("button", { name: "Retry task" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Retry", exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Drop" })).toHaveCount(0);
-  await expect(page.getByRole("link", { name: /Open draft PR #1/ })).toBeVisible();
+  await expect(page.getByRole("link", { name: /Open PR #1/ })).toBeVisible();
 });
 
 test("the task view of a shipped task plays the video of its claim", async ({ page }) => {

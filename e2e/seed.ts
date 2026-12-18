@@ -80,8 +80,37 @@ const { stack: shipped } = stacks.set({
     { title: "Seed closed task", context: "c", description: "d", claims: [{ id: "C1", text: "The page shows No" }] },
   ],
 });
+if (!shipped.tasks[0].pr_url) stacks.setPr(shipped.tasks[0].id, 42, "https://github.com/example/seed-repo-3/pull/42");
 stacks.setStatus(shipped.tasks[0].id, "merged");
 stacks.setStatus(shipped.tasks[1].id, "closed");
+
+const { stack: carried } = stacks.set({
+  repo: "/tmp/seed-repo-4",
+  branch: "awb/seed-carried",
+  base: "main",
+  tasks: [
+    { title: "Seed engine task", context: "c", description: "d", claims: [{ id: "C1", text: "The engine keeps event A at 10:00", proof: "test" }] },
+    { title: "Seed carried failed task", context: "c", description: "d", claims: [{ id: "C1", text: "The page shows Plan" }, { id: "C2", text: "Replan keeps the order", proof: "test" }] },
+  ],
+});
+const [engine, top] = carried.tasks;
+const eg = stacks.startAttempt(engine.id, null);
+stacks.saveGate(eg, { pass: true, head: "c".repeat(40), reasons: [], rows: [{ id: "C1", tests: 1, status: "PASS", reasons: [], videos: [], traces: [] }] });
+stacks.endAttempt(eg);
+stacks.setStatus(engine.id, "done");
+const tg = stacks.startAttempt(top.id, null);
+stacks.saveGate(tg, {
+  pass: false,
+  head: "d".repeat(40),
+  reasons: [],
+  rows: [
+    { id: "C1", tests: 1, status: "PASS", reasons: [], videos: [], traces: [] },
+    { id: "C2", tests: 1, status: "PASS", reasons: [], videos: [], traces: [] },
+    { id: "T1/C1", tests: 1, status: "FAIL", reasons: ["not passed"], videos: [], traces: [], error: "expected 10:00, got 11:00" },
+  ],
+});
+stacks.endAttempt(tg);
+stacks.fail(top.id, "T1/C1: not passed");
 
 migrateJobs(store.db);
 writeFileSync(join(home, "schedule.json"), JSON.stringify([{ name: "standup", at: "09:00", days: [], prompt: "/awb:standup", cwd: repo }]));
