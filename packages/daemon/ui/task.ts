@@ -27,7 +27,7 @@ function RetryTask({ t, setMsg, reload }: { t: Json; setMsg: (m: Msg) => void; r
       setMsg([(err as Error).message, true]);
     }
   };
-  return html`<button class="primary" onClick=${retry}>Retry task</button>`;
+  return html`<button class="primary" onClick=${retry}>Retry</button>`;
 }
 
 async function streamRewrite(t: Json, ids: string[], setOut: (s: string) => void) {
@@ -214,8 +214,8 @@ export function TaskView({ d, id, tab }: { d: Data; id: string; tab: string }) {
 
   const overview = html`<section class="panel">
       <p><${Branch} b=${t.branch} /> <span class="muted">into</span> <${Branch} b=${t.base} /></p>
-      <p>${t.pr_url ? html`<a href=${t.pr_url} target="_blank">Open draft PR #${t.pr_number}</a>` : html`<span class="muted">No PR yet.</span>`}
-        ${g ? html` <span class="muted">· last gate</span> <${Pass} pass=${g.pass} />` : html` <span class="muted">· no gate has run</span>`}</p>
+      <p>${t.pr_url ? null : html`<span class="muted">No PR yet · </span>`}
+        ${g ? html`<span class="muted">last gate</span> <${Pass} pass=${g.pass} />` : html`<span class="muted">no gate has run</span>`}</p>
       ${t.writer_end ? html`<p class="muted">Test writer ended: <span class=${t.writer_end.startsWith("success") ? "PASS" : "FAIL"}>${t.writer_end}</span> · <span class=${tested < t.claims.length ? "FAIL" : ""}>test files for ${tested} of ${t.claims.length} claims</span></p>` : null}
     </section>
     <h2>Claims</h2>
@@ -250,13 +250,30 @@ export function TaskView({ d, id, tab }: { d: Data; id: string; tab: string }) {
     setTimeout(() => document.getElementById("claim-" + failedIds[0])?.scrollIntoView(), 50);
   };
 
-  return html`<${Page} crumbs=${[["Tasks", "#/tasks"], [t.title]]} title=${html`${t.title} <${Chip} s=${t.status} />`}
-      actions=${t.status === "failed" ? html`<${DropTask} t=${t} setMsg=${setMsg} />` : null}>
-    ${t.status === "failed" && t.fail_reason
-      ? html`<div class="callout" role="alert"><b>${t.fail_reason}</b>
+  const reason = String(t.fail_reason ?? "");
+  const errLog = t.log.filter((l: Json) => l.level === "error").map((l: Json) => l.error ?? l.reason).filter(Boolean).join("\n");
+  const fr = failedRows[0];
+  const step: [string, string, string] = fr
+    ? ["Claim " + fr.id, claimRows.find((c) => c.id === fr.id)?.text ?? fr.id, [...fr.reasons, ...(fr.error ? [typeof fr.error === "string" ? fr.error : fr.error.message] : [])].join("\n")]
+    : g && !g.pass
+      ? ["Gate", "The gate", (g.result.reasons ?? []).join("\n") || reason]
+      : /setup/i.test(reason)
+        ? ["Setup", "Setup", setupLog || reason]
+        : /ship/i.test(reason)
+          ? ["Ship", "awb ship", errLog || reason]
+          : ["Session", "The task session", errLog || reason];
+
+  return html`<${Page} crumbs=${[["Tasks", "#/tasks"], [t.title]]} title=${html`${t.title} <${Chip} s=${t.status} />`}>
+    ${t.status === "failed"
+      ? html`<section class="callout" role="alert" aria-label="Next step">
+          <p class="muted">Failing step: ${step[0]}</p>
+          <h2 class="step">${step[1]}</h2>
+          <pre class="wrap" aria-label="Failing step log">${step[2].replace(/\u001b\[[0-9;]*m/g, "") || "no log saved"}</pre>
+          ${reason ? html`<b>${reason}</b>` : null}
           <span class="note">${failedIds.length ? html`Failed claims: <a href=${"#claim-" + failedIds[0]} onClick=${goToClaim}>${failedIds.join(", ")}</a>. ` : ""}${envError ? "The same error happens on the base commit, so the environment is the likely cause: " + envError + ". Fix the environment, then retry the task." : "Retry the task, or rewrite the proof tests in Verification."}</span>
-          <p><${RetryTask} t=${t} setMsg=${setMsg} reload=${load} /></p></div>`
+          <div class="toolbar"><${RetryTask} t=${t} setMsg=${setMsg} reload=${load} /> <${DropTask} t=${t} setMsg=${setMsg} /></div></section>`
       : null}
+    ${t.pr_url ? html`<section class="panel" aria-label="Pull request"><a class="pr-link" href=${t.pr_url} target="_blank">Open PR #${t.pr_number}</a></section>` : null}
     ${msg[0] ? html`<p class=${msg[1] ? "FAIL" : "muted"} role="status">${msg[0]}</p>` : null}
     <${Stats}>
       <${Stat} label="Attempts" value=${t.attempts.length} />

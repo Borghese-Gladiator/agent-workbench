@@ -79,6 +79,7 @@ const { stack: shipped } = stacks.set({
     { title: "Seed closed task", context: "c", description: "d", claims: [{ id: "C1", text: "The page shows No" }] },
   ],
 });
+if (!shipped.tasks[0].pr_url) stacks.setPr(shipped.tasks[0].id, 42, "https://github.com/example/seed-repo-3/pull/42");
 stacks.setStatus(shipped.tasks[0].id, "merged");
 stacks.setStatus(shipped.tasks[1].id, "closed");
 
