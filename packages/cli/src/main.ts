@@ -39,7 +39,7 @@ if (cmd === "--help" || cmd === "-h" || cmd === "help" || (wantsHelp && helpFor(
 
 console.error(`awb: AWB_HOME=${home}`);
 
-const COMMANDS = ["ui", "doctor", "daemon", "stack", "prove", "ship", "run", "retry", "stop", "pause", "show", "tasks", "cost", "logs", "task", "sessions", "wt", "schedule", "logging", "limit", "stacks", "cleanup", "eval"];
+const COMMANDS = ["ui", "doctor", "daemon", "stack", "prove", "ship", "run", "retry", "stop", "pause", "show", "tasks", "cost", "logs", "task", "sessions", "wt", "schedule", "review", "logging", "limit", "stacks", "cleanup", "eval"];
 let lastError = "";
 const printError = console.error;
 console.error = (...args: unknown[]) => {
@@ -137,6 +137,9 @@ switch (cmd) {
   case "schedule":
     process.exitCode = await scheduleCmd(rest);
     break;
+  case "review":
+    process.exitCode = await reviewCmd(rest.filter((a) => !a.startsWith("-")), rest.includes("--json"), rest.includes("--wait"));
+    break;
   case "task":
     if (rest[0] !== "rm" || rest.length < 2) {
       console.error("usage: awb task rm <id...>");
@@ -157,6 +160,33 @@ switch (cmd) {
   }
   default:
     process.exitCode = await launch(args);
+}
+
+async function reviewCmd(urls: string[], json: boolean, wait: boolean): Promise<number> {
+  if (!urls.length) {
+    console.error("usage: awb review <PR url> [<PR url>...] [--wait] [--json]");
+    return 2;
+  }
+  const d = await ensureDaemon(home);
+  let list: any[];
+  try {
+    list = await api(d, "/api/reviews", { urls });
+    while (wait && list.some((r) => r.state === "running")) {
+      await new Promise((r) => setTimeout(r, 5000));
+      list = await Promise.all(list.map((r) => api(d, `/api/reviews/${r.id}`)));
+    }
+  } catch (err) {
+    console.error(`awb: ${(err as Error).message}`);
+    return 1;
+  }
+  if (json) console.log(JSON.stringify(list, null, 2));
+  else
+    for (const r of list) {
+      console.log(`${r.id.slice(0, 8)}  ${r.state.padEnd(8)} ${r.url}${r.state === "running" ? "" : `  ${r.findings.length} findings`}${r.error ? `  ${r.error}` : ""}`);
+      for (const f of r.findings) console.log(`  ${f.file}:${f.line}  ${f.summary}`);
+    }
+  if (!wait && !json) console.log(`see the findings in the Code reviews page of awb ui`);
+  return list.some((r) => r.state === "failed") ? 1 : 0;
 }
 
 async function scheduleCmd(args: string[]): Promise<number> {

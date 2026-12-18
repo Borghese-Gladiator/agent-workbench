@@ -57,6 +57,7 @@ Each item has a claim for the proof and no open question. Start any of them.
 ### Review, learning and evals
 
 - [ ] **Automatic adversarial code review, after `awb ship`.** The review runs right after `awb ship` opens the draft PR. A second agent reviews the diff with no access to the context of the writer, so that it does not trust the choices of the writer. It uses the same review module as `awb review` (see below). Its standard is a strong human review, for example https://github.com/klaviyo/app/pull/173620#pullrequestreview-6281128970. Each note gives a `file:line` and the reason. It names the most simple alternative. It finds a test that does not cover the changed path, and a PR body that does not match the code. The user sees the PR, then the review results and the changes made. A real problem goes back to the writer, who fixes it in a new commit on the same draft PR. Assumption: the review notes show in the web UI and `awb` posts nothing on GitHub. Claim for the proof: on a diff with a known defect, the review finds it, and the web UI shows the PR link, the note and the fix commit.
+- [ ] **Dreaming: learn from each week.** A weekly job runs in the workbench with the cron feature (`awb schedule`). It uses the same time of day as the standup job, so that `schedule.json` has one more job, on one day of the week. An agent reads the sessions of the week. It finds each correction from the user, each request that the user made two times, and each job that the user did more than one time. For each one, it changes the memory files that `awb` uses, such as project memory, by itself. It saves the text before and after each change, so that the user can review the run later and undo a change. A change to a skill is a proposal in the run record, not an applied change (assumption). The cron feature already saves each run (`job_runs`: state, end, output), and `awb schedule runs` and `awb schedule output` show them. The web UI has no page for this. Add a web UI page that lists each Dreaming run with its changes, each shown as before and after. Claim for the proof: a week with a known correction gives a change in a memory file that would prevent it. The job shows in `awb schedule status`, and the run shows in the web UI page with its before and after text.
 - [ ] **Standup: thorough, on a schedule.** The standup must show what the user did, with nothing missing. It lists every commit, PR, task and ticket of the day. The user does not pick items. A scheduled job runs it with `awb schedule`, with no user present. The web UI shows the result of each run. The CLI can run it at any time. The web UI has no chat. Claim for the proof: a scheduled run saves the standup text, the web UI shows it, and each commit and PR of the day from the sources appears in it.
 - [ ] **Evals: measure each change.** A change to a skill, a prompt or the gate can make `awb` better or worse, and today nothing measures which. An eval is a fixed set of 5 to 10 small, real tasks with known good results. The agent picks the set from the past implemented tasks in the store, and saves the set in the repo. Run the set before and after a change, and compare the scores: claims passed, PRs that a person would merge, time and cost. Claim for the proof: one change to a skill gives a before score and an after score from the same set of tasks.
 
@@ -76,6 +77,7 @@ Each item has a claim for the proof and no open question. Start any of them.
   - Show the action for the state: retry, drop, or open the PR.
   - Show the PR link at the top of the page, in a large size, when a PR exists.
   Claim for the proof: on a failed task, the page shows the name of the failing step, its log, and the actions. On a task with a PR, the PR link is the most prominent item. This item comes after "The task page contradicts itself".
+- [ ] **Approve or retry a failed claim.** The user can approve a failed claim when the user knows that the failure is acceptable. Today the gate fails the task when a claim fails, and the task cannot ship. The task page shows an "Approve" action for each failed claim, with a required note. An approved claim counts as passed for the gate. The PR body lists it as "Approved by the user, not proven by the run", with the note, and does not list it as passed. The task page shows "Retry task" today. Add "Retry" for one claim. Claim for the proof: on a task with one failed claim, "Approve" lets the task ship, the body marks the claim as approved by the user, and "Retry" for the claim runs that claim only.
 - [ ] **PR review of other people's PRs: 3 links in, 3 results out.** `awb review <url> <url> <url>` starts one task for each link. Each task runs the `code-review` skill, which is local and posts nothing. The web UI shows each run and its findings. Build the review as a module, so that other code can reuse it on the PR of the user. The adversarial review after `awb ship` reuses it. Claim for the proof: 3 links give 3 tasks, each task shows its findings in the web UI, and nothing is posted on GitHub.
 - [ ] **An artifact for each PR stack.** When a stack ships, publish one artifact. The artifact has a summary, and a description of the work that was completed, with one collapsible block for each task. The user needs to know what `awb` implemented. The artifact also has a section on what teammates implemented, from the teammates skill (see "unclear"). Write the template first, and show it in the PR for the user to approve. The artifact is not in STE. Claim for the proof: a shipped stack gives an artifact URL, and the URL shows in `awb show`.
 
@@ -105,17 +107,13 @@ Each item has a claim for the proof and no open question. Start any of them.
 
 Each item has a **Question**, or waits for another item. Answer first. Then move the item up to the clear list.
 
-### Review, learning and evals
-
-- [ ] **Dreaming: learn from each week.** Run it each week, not each night. Use the cron feature of the workbench (`awb schedule`), so that the job runs inside `awb`. An agent reads the sessions of the week. It finds each correction from the user, each request that the user made two times, and each job that the user did more than one time. For each one, it makes an exact change to a memory file or a skill that `awb` uses, such as project memory. Claim for the proof: a week with a known correction gives a change that would prevent it.
-  - **Question:** Does the job change the memory files by itself, or does it write a proposal that the user approves in the web UI first? The first design had approval.
-
 ### Usability
+
 - [ ] **A skill that researches what teammates do.** The skill is a first-class part of `awb`. Today the skill reads Linear, GitHub, Slack and Glean for 2 weeks, and each item links to a source. Claim for the proof: for one teammate, each item links to a ticket, a PR or a thread, and has no item from memory. The artifact per stack (see "clear") shows the result.
   - **Question:** Your note ends at "very easy to use to see". See what? Is the access a CLI command, a web UI page, or both? Which teammates: a fixed list, or a name for each run?
 
-- [ ] **Skip a failed claim.** The user asks if a failed task can skip its failure. Today the gate fails a task when a claim fails, and the task cannot ship.
-  - **Question:** What does skip mean? One design: the task ships a draft PR, and the body lists the claim as "not proven". Is that right?
+- [ ] **Rewrite the look of the web UI.** From the user: "Want to vastly re-theme and improve the agent workbench to be both minimalist, pretty, and useful knowledge." The user names two options: React Table, and ShadCN with TailwindCSS or another way to customize deeply.
+  - **Question:** Does the rewrite wait for the clear UI items (the task page, the end state, the Dreaming page), or does it come first? Which library do you choose? Show 2 or 3 screens as a mock before the build?
 
 ### Klaviyo repos
 
@@ -155,11 +153,6 @@ Each item has a **Question**, or waits for another item. Answer first. Then move
   - **Question:** Blocked by a passing pilot.
 - [ ] **Two tasks in the same file collide in one database.** The prompt asks for unique titles. No state isolation exists. Decide if the prompt is enough.
   - **Question:** Is the unique-title rule in the prompt enough, or do we add state isolation?
-
-### UI Rewrite
-Want to vastly re-theme and improve the agent workbench to be both minimalist, pretty, and useful knowledge
-- React Table?
-- ShadCN + TailwindCSS or some other hyper customization?
 
 ## Background and notes
 

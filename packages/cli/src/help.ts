@@ -128,6 +128,12 @@ Show and start scheduled jobs.
   output <run id> Print the output of a run.
   --limit N       Set the number of runs to list. The default is 20.
   --json          Print the result as JSON.`,
+  review: `usage: awb review <PR url> [<PR url>...] [--wait] [--json]
+
+Start one local code review for each PR. The reviews run in parallel. They post nothing on GitHub.
+
+  --wait   Wait for each review to end. Print its findings.
+  --json   Print the result as JSON.`,
   logging: `usage: awb logging up|down
 
 Start or stop the Loki, Alloy and Grafana stack. It reads the logs of AWB_HOME.
