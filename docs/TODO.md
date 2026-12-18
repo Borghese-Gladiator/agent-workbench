@@ -22,16 +22,25 @@
 - Coverage-based claim skipping is removed. The skip never fired in 123 gate results. See `docs/coverage-skip-decision.md`. To bring it back, a real run must keep a claim and save more than 10% of the attempt.
 - The stack limit stays, at most 5 (`MAX_STACKS` in `packages/daemon/src/runner.ts`). Each stack runs its own build, test workers and Claude sessions. 10 stacks at once drove the load to 377 and hung the machine. Do not raise the limit above 5.
 - A browser claim needs a video and a trace. The gate fails a browser claim with "no video or trace" when either one is missing. A `"proof":"test"` claim needs neither.
+- Two tasks in the same file share one database. The unique-title rule in the prompt is enough. Add state isolation only when a real run shows a collision.
 
 ## Order of work
 
-1. Start the items in "Clear: ready to start". Begin with the item "Add `## checks` to the run files".
+1. Start the items in "Clear: ready to start". Begin with "Local setup", because each proof uses the local setup. Then do the item "Add `## checks` to the run files".
 2. Answer the questions in "Unclear: needs an answer first". Then move each answered item up to the clear list.
-3. Run one real fix in each Klaviyo repo, and run the Windows claims on a Windows machine. These need the user.
+3. Run one real fix in each Klaviyo repo. This needs the user and their login.
 
 ## Clear: ready to start
 
 Each item has a claim for the proof and no open question. Start any of them.
+
+### Local setup
+
+Goal: one working local setup, and every proof uses it. The user manages everything on this machine. An `awb` run does not need an API key or a token in a config file. It uses the logins that the user already has on this machine: `gh auth login`, `s2a-login`, and the OAuth login of each MCP server. `docs/decision-local-validation.md` has the decisions so far. The user starts the stack in their own terminal (D3), and the daemon uses the running URLs.
+
+- [ ] **`awb doctor` checks the local setup.** For each repo, it checks that the app URL and the fender URL answer, that the seed tool `klaviyo-local-seed` exists, and that `gh` is logged in. For each failed check, it prints the exact command to fix it, for example `s2a-login`, then `make up` in `app`. Claim for the proof: with fender stopped, `awb doctor` names fender and prints `yarn dev`, and with all parts running, it prints no failure.
+- [ ] **Fender browser proof on the full local app.** The user wants proof that they can look at: the full local app, not Storybook, with a screenshot in each state. Start from a running local stack (app and fender). Use `klaviyo-local-seed` to put the data in each state that the change touches, for example empty, with data, and error. Take a full-page screenshot in each state. The PR shows the screenshots, one for each state, with the name of the state. `repos/fender.browser.run.md` now starts Storybook. Change it to use the running local URLs. Each run file needs a short note on how to reach each screen, because the test writer cannot read the source. Claim for the proof: one fender task gives a full-page screenshot of the local app in at least 3 states, and the PR body shows each one with its state name.
+- [ ] **No API key in a skill or a run file.** Find each place that asks for a key or a token, and change it to a local login. Known: `skills/triage/sources/sentry.md` falls back to `SENTRY_AUTH_TOKEN` when the Sentry MCP is not available. Change the fallback to tell the user to log in to the Sentry MCP. Claim for the proof: `grep -rE "_TOKEN|API_KEY" skills repos` finds no instruction to set a key.
 
 ### PR body and evidence
 
@@ -83,11 +92,16 @@ Each item has a claim for the proof and no open question. Start any of them.
 
 - [ ] **Teammate research: the standup sources, for a teammate.** Run the same sources that the `standup` skill reads for the user, for a teammate: commits, PRs, `awb` tasks if any, Linear tickets, and Slack threads. Add a person argument to the standup source step, so that both share one code path. A web UI page shows the result, and `awb schedule` can run it at the standup time. Each item links to its source and has no item from memory. The artifact for each PR stack shows a section from it. Claim for the proof: for one teammate, the result lists their commits and PRs of the day with links, and each matches `gh search` for that author.
 - [ ] **Rewrite the web UI for usability.** This is required. The user runs it in a separate session. The goal is usability: the user opens a page and knows what happens and what to do next. The user names React Table and ShadCN with TailwindCSS as options. The library choice and any mock happen in that session. The clear UI items above (the task page, the end state, the Dreaming page, approve or retry a claim) give the content that the new pages must show.
+  - Add a live view of a stack: one line for each task with its state (waiting, doing, proving, shipped, failed), and nothing else.
 
 ### Klaviyo repos
 
 - [ ] **Fender cross-package changes.** `repos/fender.md` names `yarn constraints` and `turbo check-types` for the packages that depend on the changed one. No step runs them. Add them to the `## checks` section of the Fender run file.
 - [ ] **App tests may use the main venv.** The app run file runs `make -s check-worktree-env` before pytest. That check printed "Environment OK" on the main checkout. Claim for the proof, not run: a failing test in the worktree fails the gate.
+- [ ] **A real run for each repo.** Pick one small fix for each repo. Run it with `awb:fix` or `awb:feat` to a draft PR. Record the result here. K-repo has no proof yet. A run needs `awb stack set` with one test claim. For Fender, the test imports `../client/shared/filter-builder/src/...`. For app, run `direnv exec . make worktree-setup` in the worktree first.
+  - Pick the fix: list 3 small open bugs for each repo from the Advanced Reporting "Bugs and Tech Debt" project in Linear. The user picks one for each repo. Each needs one test claim and no browser claim. The user runs it with their own login.
+- [ ] **Multi-repo session proof.** `plan.md` adds `-C`. No run shows a Sentry issue that ends in a draft PR in `fender` from `~/Klaviyo/Repos`. Do this run by hand and record it.
+  - Use the newest open Sentry issue in `#core-reporting-alerts` that points at fender code.
 
 ### Simplify
 
@@ -104,58 +118,39 @@ Each item has a claim for the proof and no open question. Start any of them.
 ### `awb prove` pilot
 
 - [ ] **Add `## seed` to the `run.md` of the expense app.** The History claims need one History entry in the seed data.
+- [ ] **Rerun the pilot from the worktree code.** Use `lm-expense-chatbot-pwa` with its own `AWB_HOME`. The run costs about 5 USD. Check that no claim ends with "no test file", and find why the earlier run ended without `awb ship`. The earlier pilot (attempt e39d1a3c) passed C1 to C4 on the old code.
+  - The spend of about 5 USD is approved.
+- [ ] **Run the generator in the foreground.** A prompt rule that says "call the generator in the foreground and wait for it". Test run A2 stalled in no way with background mode, so the rule may not help.
+  - **Blocked by** "Rerun the pilot from the worktree code".
+- [ ] **Retry a claim that has no test file.** `eachClaim` takes a check for the test file. It runs the writer once more and then ends with "no test file". A stalled run costs about 10 minutes and 2 USD, so each retry is expensive.
+  - **Blocked by** "Rerun the pilot from the worktree code".
+- [ ] **Read the generated tests.** Open `c1.spec.ts`, `c2.spec.ts` and `c3.spec.ts` of the pilot task and check that they test the claims.
+  - **Blocked by** "Rerun the pilot from the worktree code".
+- [ ] **Run the other 10 brainstormed tasks** for `lm-expense-chatbot-pwa`. Each task has its own worktree. Run at most 5 at one time (`AWB_MAX_STACKS`). Do this after the pilot passes.
+  - **Blocked by** a passing pilot.
 
-
-## Unclear: needs an answer first
-
-Each item has a **Question**, or waits for another item. Answer first. Then move the item up to the clear list. A **Suggested answer** is a proposal. To accept it, say so, and the item moves up.
-
-### Klaviyo repos
-
-- [ ] **A real run for each repo.** Pick one small fix for each repo. Run it with `awb:fix` or `awb:feat` to a draft PR. Record the result here. K-repo has no proof yet. A run needs `awb stack set` with one test claim. For Fender, the test imports `../client/shared/filter-builder/src/...`. For app, run `direnv exec . make worktree-setup` in the worktree first.
-  - **Question:** Which small fix for each repo? A run needs your login and your local setup.
-  - **Suggested answer:** I list 3 small open bugs for each repo from the Advanced Reporting "Bugs and Tech Debt" project in Linear. Each one needs one test claim and no browser claim. You pick one for each repo. Then run each one with your login.
-- [ ] **Fender browser proof.** `repos/fender.browser.run.md` has a Storybook `## start` block. No run has proven it, and the exact Storybook URL form is not checked. The test writer cannot read the source, so each run file needs a short note on how to reach each screen, for example "open a flow, add a trigger filter".
-  - **Question:** What is the exact Storybook URL form? This needs one real run.
-  - **Suggested answer:** Use the standard Storybook form `iframe.html?id=<story-id>&viewMode=story`. It shows the story with no Storybook frame, so the test sees only the component. Check it in the Storybook config of fender, then do one real run.
-- [ ] **Multi-repo session proof.** `plan.md` adds `-C`. No run shows a Sentry issue that ends in a draft PR in `fender` from `~/Klaviyo/Repos`. Do this run by hand and record it.
-  - **Question:** Which real Sentry issue do we use? The run is by hand.
-  - **Suggested answer:** Use the newest open Sentry issue in `#core-reporting-alerts` that points at fender code. This also tests your note on auto debug for Sentry.
-
-### Simplify
-
-- [ ] **Make a stack easy to run.** Ideas that stay open:
-  - Show one line for each task in the live view: waiting, doing, proving, shipped, failed. Hide the rest.
-  - **Question:** Beyond the one-line live view, which ideas do you want? The item has no claim for the proof.
-  - **Suggested answer:** Keep only the one-line live view, and move it into the UI rewrite. Claim for the proof: the live view shows one line for each task with its state, and nothing else. Delete the other ideas.
 
 ### Windows
 
 - [ ] **One path module for every path task.** `packages/daemon/src/paths.ts` holds every platform check, the home folder, the path compare and the process kill. A test fails if another file reads `process.platform` or `os.homedir`. PR 77. Two claims need a Windows machine and are not proven:
   - The unit tests of `paths.ts` run on macOS, Linux and Windows in CI.
   - The e2e tests pass on Windows with no change to the test files.
-  - **Question:** Needs a Windows machine. Is one available, or does CI on Windows count?
-  - **Suggested answer:** CI counts. Add a `windows-latest` GitHub Actions job that runs the unit tests of `paths.ts` and the e2e tests. No Windows machine is needed.
+  - CI counts. Add a `windows-latest` GitHub Actions job that runs the unit tests of `paths.ts` and the e2e tests. No Windows machine is needed.
+
+## Unclear: needs an answer first
+
+Each item has a **Question**, or waits for another item. Answer first. Then move the item up to the clear list. A **Suggested answer** is a proposal. To accept it, say so, and the item moves up.
+
+### Local setup
+
+- [ ] **Manage everything locally: the scope.**
+  - **Question:** Does "everything" also mean local copies of remote services, for example a local database in place of AWS dev? Or does it mean only that each tool uses a local login and the stack runs on this machine?
+  - **Suggested answer:** Only local logins and a local stack. The app stack needs AWS dev today, and a local copy of AWS dev is a large project. Do it only when a login that expires blocks a real run.
+
+### Windows
+
 - [ ] **Hook processes can open a console window.** Claude Code starts `hook-send.ts` on each tool call (`PreToolUse` and `PostToolUse` with matcher `*`). Our code cannot set `windowsHide` for them. Find out on Windows whether a window opens. If it does, send the events from one long-lived process, or use an HTTP hook, in place of a new `node` process for each call. Keep the draft PR block in `blockReason`. `docs/windows-hook-notes.md` has what the code shows: the hook command uses POSIX quoting, which `cmd.exe` does not read, so a path with a space can break.
-  - **Question:** Needs a Windows machine. Is one available?
-  - **Suggested answer:** CI cannot show a console window, so this needs a real Windows desktop. Park it until one is available. It does not block other work.
-
-### `awb prove` pilot
-
-- [ ] **Run the generator in the foreground.** A prompt rule that says "call the generator in the foreground and wait for it". Test run A2 stalled in no way with background mode, so the rule may not help.
-  - **Blocked by** "Rerun the pilot from the worktree code".
-- [ ] **Retry a claim that has no test file.** `eachClaim` takes a check for the test file. It runs the writer once more and then ends with "no test file". A stalled run costs about 10 minutes and 2 USD, so each retry is expensive.
-  - **Blocked by** "Rerun the pilot from the worktree code".
-- [ ] **Rerun the pilot from the worktree code.** Use `lm-expense-chatbot-pwa` with its own `AWB_HOME`. The run costs about 5 USD. Check that no claim ends with "no test file", and find why the earlier run ended without `awb ship`. The earlier pilot (attempt e39d1a3c) passed C1 to C4 on the old code.
-  - **Question:** Is a spend of about 5 USD approved?
-  - **Suggested answer:** Approve it. The cost is about 5 USD, and 4 other items wait on it.
-- [ ] **Read the generated tests.** Open `c1.spec.ts`, `c2.spec.ts` and `c3.spec.ts` of the pilot task and check that they test the claims.
-  - **Blocked by** "Rerun the pilot from the worktree code".
-- [ ] **Run the other 10 brainstormed tasks** for `lm-expense-chatbot-pwa`. Each task has its own worktree. Run at most 5 at one time (`AWB_MAX_STACKS`). Do this after the pilot passes.
-  - **Blocked by** a passing pilot.
-- [ ] **Two tasks in the same file collide in one database.** The prompt asks for unique titles. No state isolation exists. Decide if the prompt is enough.
-  - **Question:** Is the unique-title rule in the prompt enough, or do we add state isolation?
-  - **Suggested answer:** The prompt is enough for now. Add state isolation only when the 10-task run shows a collision.
+  - **Blocked by** a real Windows desktop. CI cannot show a console window. The item blocks no other work.
 
 ## Background and notes
 
