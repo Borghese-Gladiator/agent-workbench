@@ -8,7 +8,7 @@
 - Each item names its claims for the proof. A task is done when each claim passes.
 - Decisions that are already made are marked **Decided**. Do not ask about them again.
 - Items marked **Blocked by** wait for another item. Do the other item first.
-- A done item names its PR. PR 77 to PR 83 merged on 2026-11-30.
+- A done item names its PR. PR 77 to PR 83 merged on 2026-11-30. PR 87 to PR 96 merged on 2026-12-18.
 
 ## Decided
 
@@ -27,7 +27,7 @@
 
 ## Order of work
 
-1. Start the items in "Clear: ready to start". Begin with "Local setup", because each proof uses the local setup. Then do the item "Add `## checks` to the run files".
+1. Start the items in "Clear: ready to start". Begin with "Local setup", because each proof uses the local setup.
 2. Answer the questions in "Unclear: needs an answer first". Then move each answered item up to the clear list.
 3. Run one real fix in each Klaviyo repo. This needs the user and their login.
 
@@ -46,51 +46,16 @@ Goal: one working local setup, and every proof uses it. The user manages everyth
 
 ### PR body and evidence
 
-- [ ] **Before and after screenshots.** The code is in PR 80: `prove` runs the same tests on the merge base with a separate config, and writes `shots.json`. No run has proven it end to end. In the e2e run, the base image and the head image show the same page. Claim for the proof: a UI claim gives two images that differ, and a claim with no UI change gives none.
-- [ ] **Add `## checks` to the run files.** The parser and the runner are in PR 80, but `repos/app.run.md`, `repos/fender.run.md` and `repos/k-repo.run.md` have no `## checks` section. Add one for each repo, and copy it to `~/.awb/repos/`. For Fender: `check-types`, `lint`, `format`, `check-cycles`, `prune-package` and `yarn constraints`.
-- [ ] **Make the PR body clear and complete.** The length of the body is not the goal. The body must be complete, specific, and contain no filler text. Today it is not clear and not complete. The body of klaviyo/app PR 169548 has about 180 lines, and about 30 of them help a reviewer. Its sentences are long, and its Test Plan is a long checklist of checks that do not relate to the ticket. In `prBody` (`packages/daemon/src/ship.ts`) and in the prompts that write the body, make these changes:
-  - Use short bullet points, not long sentences.
-  - Remove claim IDs such as `C1` and `C2` from the body. A reviewer does not know what they mean.
-  - Add a "What works" list and a "What does not work" list. In "What does not work", name each known gap, each limit, and each case that the change does not cover.
-  - In the Test Plan, show 2 or 3 checks that prove the ticket requirements. Remove the checks that do not relate to the ticket.
-  - For each check, show the exact command and its output.
-  - Give the reason for the change in "PR Description" as a few bullet points.
-  - Show one line for each behavior change in "Changes", not one line for each file. GitHub already shows the file list.
-  - Remove the "Test Code" `<details>` block. It copies the proof test files that are not in the diff, and the tests in the diff already cover the claims.
-  Claim for the proof: the PR 169548 inputs give a body with no claim IDs, no "Test Code" block, a "What works" list, a "What does not work" list, and a Test Plan of at most 3 checks. Each check maps to a ticket requirement and shows a command and its output.
-- [ ] **Short claim lines in the Test Plan.** The code is in commit `005d128c` on the local branch `awb/short-test-plan` (`gate.ts`, `ship.ts`, `stacks.ts`, `task-routes.ts`, and their tests). The branch has no push and no PR. A claim gets an optional `short` line. The checklist shows `short`, or else the claim text, with no claim ID and no spec file name. One line at the top of the Test Plan tells whether the base run ran. `awb stack set` can change only the `short` lines of a done task, and `awb ship` can run again on a done task to update the body. It edits the PR that exists, with `gh pr edit`. Push the branch, then open a draft PR. Claim for the proof: `npm test` passes in `packages/daemon`, and a second `awb ship` on a done task updates the PR body and opens no new PR.
-- [ ] **Read the ticket ID from the branch name.** The skill rules are in commit `d0f4b207`: each new ticket gets `assignee: "me"`, and each task in a stack gets a sub-ticket with `parentId`. The code part is in commit `005d128c` on `awb/short-test-plan`: in `ship.ts`, `ticketOf` also reads the ticket ID from the branch name. Claim for the proof: a branch named `awb/core-1289-quote-dd-repr`, with no ticket ID in its title, gives a body that links `CORE-1289`.
-- [ ] **List every caller of a shared method in the PR.** PR 169548 changed `__repr__` on 6 data-dictionary attribute types. The PR did not show each code path that reads the repr: `repr()`, `!r`, a list in an f-string, and the `__lt__` sort order. The reviewer had to find them. When a fix changes a shared method, `skills/fix/SKILL.md` and `skills/feat/SKILL.md` must tell the agent to find each caller, and to put one table row for each path in "Reviewer notes": the path, the effect, and the proof. Claim for the proof: a fix that changes a dunder method gives a body with a caller table.
-
-- [ ] **One PR template for each kind of repo.** The user wants a different checklist for each kind of repo. The differences are generic: app is a backend, fender is a frontend, and k-repo is a monorepo. Write 3 templates, one for each kind. `prBody` in `packages/daemon/src/ship.ts` picks the template of the repo. A box is ticked only when the run proves it. Claim for the proof: a body for an app task, a fender task and a k-repo task each shows its own checklist, and each ticked box maps to a real result of the run.
 - [ ] **PR taste file (`taste.md`).** Run this as a working session with the user, not as a background task. List about 20 recent PRs in app, fender and k-repo with `gh`. Use PRs of all authors, not only the user. The user marks each PR good or bad, with a reason. Write `taste.md`: 5 good examples, 5 bad examples, an "Always" list and a "Never" list. `prBody` reads it. Claim for the proof: a body for the PR 169548 inputs has no item from the "Never" list.
 
 ### Review, learning and evals
 
-- [ ] **Automatic adversarial code review, after `awb ship`.** The review runs right after `awb ship` opens the draft PR. A second agent reviews the diff with no access to the context of the writer, so that it does not trust the choices of the writer. It uses the same review module as `awb review` (see below). Its standard is a strong human review, for example https://github.com/klaviyo/app/pull/173620#pullrequestreview-6281128970. Each note gives a `file:line` and the reason. It names the most simple alternative. It finds a test that does not cover the changed path, and a PR body that does not match the code. The user sees the PR, then the review results and the changes made. A real problem goes back to the writer, who fixes it in a new commit on the same draft PR. Assumption: the review notes show in the web UI and `awb` posts nothing on GitHub. Claim for the proof: on a diff with a known defect, the review finds it, and the web UI shows the PR link, the note and the fix commit.
 - [ ] **Dreaming: learn from each week.** A weekly job runs in the workbench with the cron feature (`awb schedule`). It uses the same time of day as the standup job, so that `schedule.json` has one more job, on one day of the week. An agent reads the sessions of the week. It finds each correction from the user, each request that the user made two times, and each job that the user did more than one time. For each one, it changes the memory files that `awb` uses, such as project memory, by itself. It saves the text before and after each change, so that the user can review the run later and undo a change. A change to a skill is a proposal in the run record, not an applied change (assumption). The cron feature already saves each run (`job_runs`: state, end, output), and `awb schedule runs` and `awb schedule output` show them. The web UI has no page for this. Add a web UI page that lists each Dreaming run with its changes, each shown as before and after. Claim for the proof: a week with a known correction gives a change in a memory file that would prevent it. The job shows in `awb schedule status`, and the run shows in the web UI page with its before and after text.
-- [ ] **Standup: thorough, on a schedule.** The standup must show what the user did, with nothing missing. It lists every commit, PR, task and ticket of the day. The user does not pick items. A scheduled job runs it with `awb schedule`, with no user present. The web UI shows the result of each run. The CLI can run it at any time. The web UI has no chat. Claim for the proof: a scheduled run saves the standup text, the web UI shows it, and each commit and PR of the day from the sources appears in it.
-- [ ] **Evals: measure each change.** A change to a skill, a prompt or the gate can make `awb` better or worse, and today nothing measures which. An eval is a fixed set of 5 to 10 small, real tasks with known good results. The agent picks the set from the past implemented tasks in the store, and saves the set in the repo. Run the set before and after a change, and compare the scores: claims passed, PRs that a person would merge, time and cost. Claim for the proof: one change to a skill gives a before score and an after score from the same set of tasks.
 
 ### Usability
 
-- [ ] **The task page contradicts itself.** Seen on the task "Declare a request contract for each route" (state: Failed). Cause not yet investigated. A stack-level ID (`T1/C1`) and a task-level ID (`C1`) may be mixed.
-  - The banner says `T1/C1` and `T1/C2` did not pass. The claims table shows `C1` to `C4` as "Passed".
-  - The header says "5 / 7" claims passed. The table has 4 rows.
-  - "Proof tests (0)" shows no test, but the task has claims.
-  - "Test writer ended: success" shows 4 times, and the task failed. The line does not say if a test file was written.
-  - The page does not say why a claim failed.
-  - Fix: the banner, the table and the counts use the same IDs and the same total. A failed claim shows its reason and the output of its test. The writer line says if a test file exists. Claim for the proof: on a failed task, each failed claim in the banner shows as "Failed" in the table with a reason, and the header count equals the number of rows.
-- [ ] **One end state for each task, in the web UI and in the CLI.** A task succeeds only when the gate passes and the PR merges. Show one of these states: `gate failed`, `gate passed, no PR`, `PR open (draft)`, `PR merged`, `PR closed, not merged`. Read the PR state with `gh`. Add a 7 day summary: tasks started, each state, cost. Add the state to `awb tasks`. Claim for the proof: for each task of the last 7 days, the web UI and `awb tasks --since 7d --json` show the same state, and the totals match.
-
-- [ ] **The task page tells the user what to do.** The user opens Overview, then a task, and sees claims, "No PR yet" and "last gate Failed", with no next step. Change the task page:
-  - Show the failing step first: the claim, the gate or another step. Show its exact log.
-  - Show the action for the state: retry, drop, or open the PR.
-  - Show the PR link at the top of the page, in a large size, when a PR exists.
-  Claim for the proof: on a failed task, the page shows the name of the failing step, its log, and the actions. On a task with a PR, the PR link is the most prominent item. This item comes after "The task page contradicts itself".
 - [ ] **Approve or retry a failed claim.** The user can approve a failed claim when the user knows that the failure is acceptable. Today the gate fails the task when a claim fails, and the task cannot ship. The task page shows an "Approve" action for each failed claim, with a required note. An approved claim counts as passed for the gate. The PR body lists it as "Approved by the user, not proven by the run", with the note, and does not list it as passed. The task page shows "Retry task" today. Add "Retry" for one claim. Claim for the proof: on a task with one failed claim, "Approve" lets the task ship, the body marks the claim as approved by the user, and "Retry" for the claim runs that claim only.
 - [ ] **A "Merge" button for the PR on the task page.** The user clicks it to merge the PR of the task into the base branch (`main`, or `master` in the Klaviyo repos). Only a click by the user merges. No agent, skill or scheduled job calls the merge route. A click on a draft PR first moves it out of draft, because GitHub does not merge a draft. The button uses `gh pr merge --merge`, so that the merge makes a merge commit and no rebase. The button shows only when GitHub says the PR can merge. When the PR cannot merge, for example a check failed or a review is missing, the page shows the reason in place of the button. Claim for the proof: on a task with a mergeable PR, one click merges it into the base branch, and the task state becomes `PR merged`. A test fails if any code path other than the button route calls `gh pr merge`.
-- [ ] **PR review of other people's PRs: 3 links in, 3 results out.** `awb review <url> <url> <url>` starts one task for each link. Each task runs the `code-review` skill, which is local and posts nothing. The web UI shows each run and its findings. Build the review as a module, so that other code can reuse it on the PR of the user. The adversarial review after `awb ship` reuses it. Claim for the proof: 3 links give 3 tasks, each task shows its findings in the web UI, and nothing is posted on GitHub.
 - [ ] **An artifact for each PR stack.** When a stack ships, publish one artifact. The artifact has a summary, and a description of the work that was completed, with one collapsible block for each task. The user needs to know what `awb` implemented. The artifact also has a section on what teammates implemented, from the teammates skill (see "unclear"). Write the template first, and show it in the PR for the user to approve. The artifact is not in STE. Claim for the proof: a shipped stack gives an artifact URL, and the URL shows in `awb show`.
 
 - [ ] **Teammate research: the standup sources, for a teammate.** Run the same sources that the `standup` skill reads for the user, for a teammate: commits, PRs, `awb` tasks if any, Linear tickets, and Slack threads. Add a person argument to the standup source step, so that both share one code path. A web UI page shows the result, and `awb schedule` can run it at the standup time. Each item links to its source and has no item from memory. The artifact for each PR stack shows a section from it. Claim for the proof: for one teammate, the result lists their commits and PRs of the day with links, and each matches `gh search` for that author.
@@ -99,24 +64,11 @@ Goal: one working local setup, and every proof uses it. The user manages everyth
 
 ### Klaviyo repos
 
-- [ ] **Fender cross-package changes.** `repos/fender.md` names `yarn constraints` and `turbo check-types` for the packages that depend on the changed one. No step runs them. Add them to the `## checks` section of the Fender run file.
 - [ ] **App tests may use the main venv.** The app run file runs `make -s check-worktree-env` before pytest. That check printed "Environment OK" on the main checkout. Claim for the proof, not run: a failing test in the worktree fails the gate.
 - [ ] **A real run for each repo.** Pick one small fix for each repo. Run it with `awb:fix` or `awb:feat` to a draft PR. Record the result here. K-repo has no proof yet. A run needs `awb stack set` with one test claim. For Fender, the test imports `../client/shared/filter-builder/src/...`. For app, run `direnv exec . make worktree-setup` in the worktree first.
   - Pick the fix: list 3 small open bugs for each repo from the Advanced Reporting "Bugs and Tech Debt" project in Linear. The user picks one for each repo. Each needs one test claim and no browser claim. The user runs it with their own login.
 - [ ] **Multi-repo session proof.** `plan.md` adds `-C`. No run shows a Sentry issue that ends in a draft PR in `fender` from `~/Klaviyo/Repos`. Do this run by hand and record it.
   - Use the newest open Sentry issue in `#core-reporting-alerts` that points at fender code.
-
-### Simplify
-
-- [ ] **Fix the task time in the playbook.** `packages/cli/playbook.md` says "Each task can take 30 minutes or more". 25 finished tasks have a median attempt time of about 8 minutes (2 to 18 minutes for most, 40 to 68 minutes for 3 tasks). Change the line to the real range, so that agents do not over-plan the wait.
-- [ ] **Use fewer browser claims.** A browser claim builds the app, starts it, and runs a browser writer session, so it is the slowest and most expensive claim. In `skills/feat/SKILL.md` and the playbook, tell the agent to use a `"proof":"test"` claim for any logic, an API result, or a helper. Use a browser claim only for what a user must see on the page. Aim for at most 3 browser claims for each task.
-- [ ] **Prefer fewer, larger tasks.** Each task has a fixed cost: a worktree, the setup, a build for each proof, and a PR. In `skills/feat/SKILL.md`, raise the split limit from "about 6 claims" and tell the agent to merge small tasks that change the same files. Split only when two parts can ship alone. When the parts do not depend on each other, make separate one-task stacks that run in parallel, not one linear stack.
-
-### Writer stall
-
-- [ ] **Put a time limit on each writer browser call.** Start the Playwright MCP server with an action time limit, for example `--timeout-action 15000`, so that a blocked call fails in 15 seconds and the agent can try a different locator. Claim for the proof: a writer on a page with an `sr-only` radio inside a label writes a test in less than 5 minutes.
-- [ ] **Tell the writer how to use a hidden input.** In the writer prompt: when a click on a radio or a checkbox fails, click its label text.
-- [ ] **Log a long tool call.** When one writer tool call takes more than 2 minutes, write a warning to `awb logs` with the tool name and the target. The gate row now says only "timeout after 30 min".
 
 ### `awb prove` pilot
 
@@ -131,7 +83,6 @@ Goal: one working local setup, and every proof uses it. The user manages everyth
   - **Blocked by** "Rerun the pilot from the worktree code".
 - [ ] **Run the other 10 brainstormed tasks** for `lm-expense-chatbot-pwa`. Each task has its own worktree. Run at most 5 at one time (`AWB_MAX_STACKS`). Do this after the pilot passes.
   - **Blocked by** a passing pilot.
-
 
 ### Windows
 
@@ -220,7 +171,6 @@ These ideas have no proof yet. Do not merge them before a real run shows that th
 
 ### Not done
 
-
 ---
 
 - Agent Workbench
@@ -269,7 +219,6 @@ All optional / non-blocking:
 - `DashboardWidgetGrid.tsx:246`: mapping the deletion across every snapshot can leave enabled no-op history entries. For example, if past/present differ only in the deleted widget's position, filtering that ID makes both snapshots equivalent while `canUndo` remains true. The least-complex policy may be to treat a permanent delete as a history boundary and reset to the filtered present; if preserving unrelated history matters, we could instead rebase and compact equivalent snapshots.
 - `DashboardPage.test.tsx:656`: this begins with no existing history, so it doesn't exercise the `mapAllSnapshots` behavior used by delete. It would be useful to first create a layout history entry, delete that widget, then traverse Undo/Redo and verify the widget never returns, the deleted ID is absent from a subsequent Save payload, and we do not expose an enabled history action that is now a no-op.
 - Documentation follow-up: the implementation and modal now correctly treat a confirmed server delete as permanent/non-undoable, but the PR description and manual test plan still say delete creates a history entry and Undo brings the widget back. Could we update those sections so reviewers test the behavior this version actually implements? Otherwise, the new delete direction looks much safer and resolves the earlier resurrection issue.
-
 
 ```
 1.) Terminal Agent
@@ -325,10 +274,8 @@ Shows: You build durable systems, not fragile demos.
   - PR Template should not require so many edits
   - PR Review handling
 
-
 https://klaviyo.slack.com/archives/C02BGV4N5GT/p1797557854695059
 - auto debug Sentry as they come into the #core-reporting-alerts channel (webhook?)
-
 
 Remmove these things from PR Review, they are just noise and NOT useful
 ```
