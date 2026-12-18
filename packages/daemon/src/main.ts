@@ -62,6 +62,9 @@ export async function startDaemon(home: string) {
     },
   );
   const limits = writerLimits(process.env);
+  const reviews = createReviews(store.db, { claude: process.env.AWB_REVIEW_CLAUDE || "claude", cwd: realpathSync(home), timeoutMin: Number(process.env.AWB_REVIEW_TIMEOUT_MIN || 30), log });
+  const lostReviews = reviews.recover();
+  if (lostReviews) log("warn", "review", "recover", { reviews: lostReviews, reason: "the daemon restarted while a review ran" });
   const routes = taskRoutes(
     stacks,
     {
@@ -75,15 +78,13 @@ export async function startDaemon(home: string) {
     store.db,
     log,
     logDir,
+    reviews,
   );
   migrateJobs(store.db);
   const scheduler = createScheduler(home, store.db, log);
   const stale = scheduler.recover();
   if (stale) log("warn", "schedule", "recover", { runs: stale, reason: "the daemon restarted while a job ran" });
   const jobRoutes = scheduleRoutes(scheduler);
-  const reviews = createReviews(store.db, { claude: process.env.AWB_REVIEW_CLAUDE || "claude", cwd: realpathSync(home), timeoutMin: Number(process.env.AWB_REVIEW_TIMEOUT_MIN || 30), log });
-  const lostReviews = reviews.recover();
-  if (lostReviews) log("warn", "review", "recover", { reviews: lostReviews, reason: "the daemon restarted while a review ran" });
   const codeReviews = reviewRoutes(reviews);
   const server = createApp(
     store,

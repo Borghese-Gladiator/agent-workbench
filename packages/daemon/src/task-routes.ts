@@ -12,6 +12,7 @@ import type { DatabaseSync } from "node:sqlite";
 import { ship, ShipRefused, syncStatus } from "./ship.ts";
 import { resumeStopped, retryCount, type createRunner } from "./runner.ts";
 import { currentLimit, setStackLimit } from "./config.ts";
+import type { Reviews } from "./review.ts";
 
 import { TYPES, branchDiff, carriedClaims, costOf, proofFile, stopSessions, toolCallsOf, type Json } from "./task-helpers.ts";
 
@@ -26,6 +27,7 @@ export function taskRoutes(
   db?: DatabaseSync,
   log: Log = () => {},
   logDir = "",
+  reviews?: Reviews,
 ) {
   const proofs = new Map<string, AbortController>();
   const running = new Map<string, { kind: "prove" | "ship"; lines: Json[]; listeners: Set<ServerResponse> }>();
@@ -88,10 +90,11 @@ export function taskRoutes(
       | { worktree: string }
       | undefined;
     const worktree = own && existsSync(own) ? own : (last?.worktree ?? null);
+    const code_reviews = reviews?.forTask(t.id) ?? [];
     const missing_tests = claimsWithoutTest(t.claims, tests).map((c) => c.id);
     const testLog = join(t.folder, "proof", "test.log");
     const test_log = existsSync(testLog) ? readFileSync(testLog, "utf8").slice(-4000) : null;
-    return { ...t, stack: stacks.get(t.stack_id), attempts, transcripts, specs, missing_tests, test_log, log: lines, writer_end, worktree, tool_calls, cost_usd: sessionUsd + writerUsd, writer_usd: writerUsd };
+    return { ...t, stack: stacks.get(t.stack_id), attempts, transcripts, specs, missing_tests, test_log, log: lines, writer_end, worktree, tool_calls, cost_usd: sessionUsd + writerUsd, writer_usd: writerUsd, code_reviews };
   }
 
   async function handle(req: IncomingMessage, res: ServerResponse, url: URL, body: () => Promise<Json>): Promise<boolean> {
@@ -186,6 +189,7 @@ export function taskRoutes(
         const r = await ship(t, b.worktree, readRunFile(home, b.repo, b.worktree), (msg) => (line({ log: msg }), log("info", "ship", "step", { task: t.id, msg })), stacks.get(t.stack_id)?.tasks, typeof b.output === "string" ? b.output : null, typeof b.changes === "string" ? b.changes : null, basename(b.repo));
         stacks.setPr(t.id, r.number, r.url);
         log("info", "ship", "pr", { task: t.id, pr: r.number, url: r.url });
+        if (reviews) line({ log: `review: started ${reviews.afterShip(t, b.worktree, r.url, r.body).id}` });
         line({ result: { url: r.url, number: r.number, table: r.table, taskId: t.id } });
       } catch (err) {
         log(err instanceof ShipRefused ? "warn" : "error", "ship", err instanceof ShipRefused ? "refused" : "error", { task: t.id, error: err });

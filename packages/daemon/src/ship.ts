@@ -304,7 +304,7 @@ function ownersOf(worktree: string, files: string[]): string[] {
   return [...owners];
 }
 
-export type ShipResult = { url: string; number: number; gate: GateResult; table: string };
+export type ShipResult = { url: string; number: number; gate: GateResult; table: string; body: string };
 
 export function runsOf(claims: Claim[], files: string[], folder: string, runMdText: string): Run[] {
   const read = (f: string) => (existsSync(join(folder, "proof", f)) ? readFileSync(join(folder, "proof", f), "utf8").split("\n") : []);
@@ -383,9 +383,10 @@ export async function ship(task: Task, worktree: string, runMdText: string, log:
 
   const shotUrls = await uploadScreenshots(worktree, shots, pr!.number, log);
   const bodyFile = join(folder, "proof", "pr-body.md");
-  writeFileSync(bodyFile, body(shotUrls, pr!.number));
+  const finalBody = body(shotUrls, pr!.number);
+  writeFileSync(bodyFile, finalBody);
   await gh(worktree, "pr", "edit", String(pr!.number), "--body-file", bodyFile);
-  return { url: pr!.url, number: pr!.number, gate, table };
+  return { url: pr!.url, number: pr!.number, gate, table, body: finalBody };
 }
 
 async function uploadScreenshots(worktree: string, shots: Record<string, Shot>, pr: number, log: (l: string) => void): Promise<Record<string, Shot>> {
