@@ -131,8 +131,8 @@ td.end { text-align: right; }
   .panel table.list .c-pr { width: 5rem; }
   .panel table.list .c-end { width: 6rem; }
 }
-button.sort { border: 0; background: transparent; padding: 0; font: inherit; color: inherit; cursor: pointer; }
-button.sort:hover:not(:disabled) { background: transparent; color: var(--fg); }
+button.sort, button.link { border: 0; background: transparent; padding: 0; font: inherit; color: inherit; cursor: pointer; }
+button.sort:hover:not(:disabled), button.link:hover:not(:disabled) { background: transparent; color: var(--fg); }
 th[aria-sort="ascending"] button.sort, th[aria-sort="descending"] button.sort { color: var(--fg); }
 .panel-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
 dialog { text-align: left; white-space: normal; padding: 0; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); color: var(--fg); width: min(640px, calc(100vw - 32px)); }

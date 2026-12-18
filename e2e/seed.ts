@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { openStore } from "../packages/daemon/src/store.ts";
 import { createStacks, migrateStacks } from "../packages/daemon/src/stacks.ts";
+import { migrateJobs } from "../packages/daemon/src/schedule.ts";
 
 const home = process.argv[2];
 if (!home) throw new Error("usage: node e2e/seed.ts <folder>");
@@ -110,4 +111,12 @@ stacks.saveGate(tg, {
 });
 stacks.endAttempt(tg);
 stacks.fail(top.id, "T1/C1: not passed");
+
+migrateJobs(store.db);
+writeFileSync(join(home, "schedule.json"), JSON.stringify([{ name: "standup", at: "09:00", days: [], prompt: "/awb:standup", cwd: repo }]));
+const out = join(tmpdir(), "awb-seed-standup.md");
+writeFileSync(out, "Seed standup output\n");
+store.db
+  .prepare("INSERT INTO job_runs (id, job, day, state, started_at, ended_at, end, output) VALUES (?, 'standup', '2026-01-05', 'done', ?, ?, 'done', ?)")
+  .run("seed-standup-run", "2026-01-05T09:00:00.000Z", "2026-01-05T09:02:00.000Z", out);
 store.close();
