@@ -1,4 +1,4 @@
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { openStore } from "../packages/daemon/src/store.ts";
@@ -44,11 +44,14 @@ mkdirSync(proof, { recursive: true });
 writeFileSync(join(proof, "v1.webm"), "webm");
 writeFileSync(join(proof, "t1.zip"), "zip");
 const doneScript = `import { test, expect } from "@playwright/test";\ntest("C1: the page shows Hello", async ({ page }) => {\n  await page.goto("/");\n  await expect(page.getByText("Hello")).toBeVisible();\n});\n`;
-mkdirSync(join(home, "tasks", done.id, "proof-tests"), { recursive: true });
-writeFileSync(join(home, "tasks", done.id, "proof-tests", "c1.spec.ts"), doneScript);
-mkdirSync(join(proof, "claims"), { recursive: true });
+const doneFolder = join(tmpdir(), "awb-seed-done-task");
+rmSync(doneFolder, { recursive: true, force: true });
+mkdirSync(join(doneFolder, "proof-tests"), { recursive: true });
+mkdirSync(join(doneFolder, "proof", "claims"), { recursive: true });
+store.db.prepare("UPDATE tasks SET folder = ? WHERE id = ?").run(doneFolder, done.id);
+writeFileSync(join(doneFolder, "proof-tests", "c1.spec.ts"), doneScript);
 writeFileSync(
-  join(proof, "claims", "C1.json"),
+  join(doneFolder, "proof", "claims", "C1.json"),
   JSON.stringify({ script: doneScript, cmd: "npx playwright test --config playwright.config.ts", out: "Running 1 test using 1 worker\n  ✓  1 c1.spec.ts:2:1 › C1: the page shows Hello (310ms)\n  1 passed (1.2s)\n" }),
 );
 stacks.saveGate(ok, {
