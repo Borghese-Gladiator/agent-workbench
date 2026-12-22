@@ -6,12 +6,8 @@ yarn install --immutable
 ```
 
 ## start
-```sh
-export CI=true SKIP_DIRENV_NIX_ENFORCEMENT=true
-direnv exec . yarn workspace @klaviyo/storybook-studio exec storybook dev -p {port} --ci
-```
-url: http://127.0.0.1:{port}
-ready: /iframe.html
+url: http://localhost:8080
+ready: /
 
 ## test
 ```sh
@@ -42,10 +38,21 @@ Import package code with `../<package path>/src/...`, for example `../client/sha
 Import workspace packages by name, for example `@klaviyo/testing-react-utils`, `@klaviyo/api-mock-factories`.
 Follow the style of the existing tests next to the code under test.
 
+## stack
+http: fender http://localhost:8080/
+fix: yarn dev in fender
+http: tilt http://localhost:10350/
+fix: s2a-login, then make up in app
+
 ## browser proof
 
-This file adds the Storybook `## start` block to `fender.run.md`, so a browser claim gets a real page and a screenshot.
-The site is `http://127.0.0.1:{port}` in the proof run.
-A story opens at `/iframe.html?id=<story id>`. Read the story id from the `title` and the story name in the `*.stories.tsx` file.
-To reach a screen, open its story. If a claim needs a flow, open one story, then click through it in the test.
-Set `STORY_PATHS` to one or more packages to start faster, for example `STORY_PATHS=client/shared/filter-builder`.
+This file adds a `## start` section to `fender.run.md` with the URL of the running local app (app and fender), so a browser claim gets the full app, a video and a screenshot.
+The proof does not start the app. Start it first: `make up` in app and `yarn dev` in fender.
+The site is `http://localhost:8080`. Log in with the local test account first, in the test.
+
+How to reach each screen:
+- Find the route of the screen in the package: search for its path in the `routes` file or the `<Route path=...>` of the app that mounts it.
+- Open that path, for example `/dashboard` or `/reports/<report id>`.
+- A screen that needs data (a report, a list, a flow) needs rows: insert them with the `## insert` command of `app.run.md`, then open the path.
+- To reach an error state, ask for a record that does not exist, or use `page.route` to make the API call fail.
+- A screen behind a click (a modal, a drawer, a tab) opens from its parent page: open the page, then click through it in the test.
