@@ -62,7 +62,7 @@ export async function startDaemon(home: string) {
     },
   );
   const limits = writerLimits(process.env);
-  const reviews = createReviews(store.db, { claude: process.env.AWB_REVIEW_CLAUDE || "claude", cwd: realpathSync(home), timeoutMin: Number(process.env.AWB_REVIEW_TIMEOUT_MIN || 30), log });
+  const reviews = createReviews(store.db, { claude: process.env.AWB_REVIEW_CLAUDE || "claude", gh: process.env.AWB_GH || "gh", cwd: realpathSync(home), timeoutMin: Number(process.env.AWB_REVIEW_TIMEOUT_MIN || 30), log });
   const lostReviews = reviews.recover();
   if (lostReviews) log("warn", "review", "recover", { reviews: lostReviews, reason: "the daemon restarted while a review ran" });
   const routes = taskRoutes(
