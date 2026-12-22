@@ -49,6 +49,14 @@ test("parseJobs rejects a bad name, time, prompt, day, a missing cwd or a duplic
   assert.equal(parseJobs(JSON.stringify([job])).length, 1);
 });
 
+test("a job with a person takes the time of the standup job and a default prompt, and a bad login is refused", () => {
+  const [, t] = parseJobs(JSON.stringify([job, { name: "teammate-octocat", person: "octocat", cwd: "/repo" }]));
+  assert.equal(t.at, "10:00");
+  assert.match(t.prompt, /awb:teammate.*octocat/);
+  assert.throws(() => parseJobs(JSON.stringify([job, { name: "t", person: "bad login;", cwd: "/repo" }])), /GitHub login/);
+  assert.throws(() => parseJobs(JSON.stringify([{ name: "t", person: "octocat", cwd: "/repo" }])), /no standup job/);
+});
+
 test("a due job writes a running row, then a done row with its output, and does not run twice in a day", async () => {
   let release!: () => void;
   const { s, rows, settle } = setup(() => new Promise((r) => (release = () => r({ code: 0, out: "hello", timedOut: false }))));

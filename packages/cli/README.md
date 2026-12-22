@@ -121,7 +121,7 @@ The daemon runs the jobs in `$AWB_HOME/schedule.json`. It checks every 30 second
 ]
 ```
 
-`cwd` is required. It must be a git repo, because `awb -p` exits at once outside one. A job with no `cwd` makes the file not valid. A job that ends well keeps only its standard output in the output file. A failed job keeps the standard error too. `days` is a list of 0 (Sunday) to 6, default `[1,2,3,4,5]`. `allowedTools` replaces the default `Read, Glob, Grep, Bash`.
+`cwd` is required. It must be a git repo, because `awb -p` exits at once outside one. A job with no `cwd` makes the file not valid. A job that ends well keeps only its standard output in the output file. A failed job keeps the standard error too. `days` is a list of 0 (Sunday) to 6, default `[1,2,3,4,5]`. `allowedTools` replaces the default `Read, Glob, Grep, Bash`. A job with `person` (a GitHub login) runs the `awb:teammate` skill for that person. With no `at`, it takes the `at` of the `standup` job, and it gets a default `prompt` and `allowedTools`. The **Teammates** tab of the UI shows the newest result of each such job.
 
 Each run is a row in the `job_runs` table of `awb.db`, with the state `running`, `done`, `failed` or `stopped`. A run that was open when the daemon stopped becomes `stopped`, and the job starts again the same day. A job that failed does not start again the same day. To start it again, use `awb schedule run`.
 
@@ -150,6 +150,7 @@ The **Schedule** tab of the UI shows the same data, a **Run now** button for eac
 - `awb:respond`: drafts one reply for a Slack thread, a GitHub comment or a Linear ticket. It posts only after the user approves that draft.
 - `awb:review`: posts one short review comment on a GitHub PR, after the user approves the draft.
 - `awb:standup`: prints the standup text (`:yesterday:`, `:today:`, `:construction:`) from commits, PRs, awb tasks and the status of Linear tickets. A PR is "Merged" only when GitHub says it is merged. It only reads and never posts. The skill file has the `schedule.json` job.
+- `awb:teammate`: prints what one teammate works on today and what touches your own work, from their commits, PRs, Linear tickets and Slack threads. Each point links to an item. It only reads.
 - `awb:worktrees`: makes worktrees in `~/LOCAL_worktrees/<repo>/<branch>`.
 
 The skills use the Slack, Sentry and Linear MCP servers in your `claude` settings. `awb doctor` checks them.

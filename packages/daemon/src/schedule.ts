@@ -10,18 +10,30 @@ import type { Log } from "./log.ts";
 
 const AWB = fileURLToPath(new URL("../../cli/bin/awb", import.meta.url));
 
-export type Job = { name: string; at: string; days?: number[]; prompt: string; cwd: string; allowedTools?: string[]; timeoutMin?: number };
+export type Job = { name: string; at: string; days?: number[]; prompt: string; cwd: string; allowedTools?: string[]; timeoutMin?: number; person?: string };
 export type Exec = typeof run;
 export type JobRun = { id: string; job: string; day: string; state: "running" | "done" | "failed" | "stopped"; started_at: string; ended_at: string | null; end: string | null; output: string | null };
+
+const TEAMMATE_TOOLS = ["Read", "Glob", "Grep", "Bash", "ToolSearch", "mcp__linear-server__list_issues", "mcp__slack__slack_search_public_and_private", "mcp__slack__slack_read_thread"];
 
 export function parseJobs(text: string): Job[] {
   const jobs = JSON.parse(text);
   if (!Array.isArray(jobs)) throw new Error("schedule.json must be a list of jobs");
   const names = new Set<string>();
+  const standupAt = jobs.find((j) => j?.name === "standup")?.at;
   for (const j of jobs) {
     if (!/^[a-z0-9-]+$/.test(j?.name ?? "")) throw new Error(`a job name must be lower case letters, digits and dashes: ${j?.name}`);
     if (names.has(j.name)) throw new Error(`two jobs have the name ${j.name}`);
     names.add(j.name);
+    if (j.person !== undefined) {
+      if (!/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/.test(j.person)) throw new Error(`job ${j.name}: person must be a GitHub login, not ${j.person}`);
+      if (j.at === undefined) {
+        if (standupAt === undefined) throw new Error(`job ${j.name}: at is missing, and there is no standup job to take the time from`);
+        j.at = standupAt;
+      }
+      j.prompt ??= `Use the awb:teammate skill for the GitHub login ${j.person}. Print only the result.`;
+      j.allowedTools ??= TEAMMATE_TOOLS;
+    }
     if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(j.at ?? "")) throw new Error(`job ${j.name}: at must be HH:MM, not ${j.at}`);
     if (typeof j.prompt !== "string" || !j.prompt) throw new Error(`job ${j.name}: prompt is empty`);
     if (typeof j.cwd !== "string" || !j.cwd) throw new Error(`job ${j.name}: cwd must be the path of a git repo, because awb -p does not run outside one`);

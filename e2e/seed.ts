@@ -114,12 +114,36 @@ stacks.endAttempt(tg);
 stacks.fail(top.id, "T1/C1: not passed");
 
 migrateJobs(store.db);
-writeFileSync(join(home, "schedule.json"), JSON.stringify([{ name: "standup", at: "09:00", days: [], prompt: "/awb:standup", cwd: repo }]));
+writeFileSync(
+  join(home, "schedule.json"),
+  JSON.stringify([
+    { name: "standup", at: "09:00", days: [], prompt: "/awb:standup", cwd: repo },
+    { name: "teammate-octocat", person: "octocat", days: [], cwd: repo },
+  ]),
+);
 const out = join(tmpdir(), "awb-seed-standup.md");
 writeFileSync(out, "Seed standup output\n");
 store.db
   .prepare("INSERT INTO job_runs (id, job, day, state, started_at, ended_at, end, output) VALUES (?, 'standup', '2026-01-05', 'done', ?, ?, 'done', ?)")
   .run("seed-standup-run", "2026-01-05T09:00:00.000Z", "2026-01-05T09:02:00.000Z", out);
+const teammateOut = join(tmpdir(), "awb-seed-teammate.md");
+writeFileSync(
+  teammateOut,
+  [
+    "## What you need to know",
+    "- octocat works on the cache layer of the API [#1]",
+    "- octocat changes the retry rules that your PR 7 uses [#2]",
+    "",
+    "## Items",
+    "1. Add a cache to the API https://github.com/acme/app/pull/11",
+    "2. Change the retry rules https://github.com/acme/app/commit/abc1234",
+    "3. ENG-42 Cache keys https://linear.app/acme/issue/ENG-42",
+    "",
+  ].join("\n"),
+);
+store.db
+  .prepare("INSERT INTO job_runs (id, job, day, state, started_at, ended_at, end, output) VALUES (?, 'teammate-octocat', '2026-01-05', 'done', ?, ?, 'done', ?)")
+  .run("seed-teammate-run", "2026-01-05T09:00:00.000Z", "2026-01-05T09:03:00.000Z", teammateOut);
 
 migrateReviews(store.db);
 store.db
