@@ -29,7 +29,7 @@ Prefer the Sentry MCP (no auth setup required):
 mcp__sentry__get_sentry_resource(url="<the sentry URL the user gave>")
 ```
 
-If MCP is unavailable, fall back to the `sentry-fetch` skill (app repo) or a direct API call with `SENTRY_AUTH_TOKEN`.
+If the Sentry MCP is unavailable or asks for a login, stop. Tell the user to run `/mcp` in Claude Code and log in to the Sentry MCP. Do not ask for an API key or a token.
 
 From the response, capture and quote verbatim:
 
