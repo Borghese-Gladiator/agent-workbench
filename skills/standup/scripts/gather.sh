@@ -1,7 +1,34 @@
 #!/bin/sh
 # Prints every commit, PR and awb task of today. Run it from a git repo.
 # Commits: local branches, without the commits of the remote default branch (the work of other people).
+# With a GitHub login as the first argument, prints the commits and the PRs of that person today, from gh search.
 today=$(date +%F)
+person="$1"
+
+if [ -n "$person" ]; then
+  case "$person" in
+    *[!A-Za-z0-9-]* | -*) echo "gather.sh: not a GitHub login: $person" >&2; exit 2 ;;
+  esac
+  if ! command -v gh >/dev/null 2>&1; then
+    echo "- gh is not available"
+    exit 0
+  fi
+  echo "## Commits of $person ($today)"
+  if out=$(gh search commits --author "$person" --committer-date ">=$today" --limit 100 --json sha,url,commit,repository 2>/dev/null); then
+    printf '%s' "$out" | node -e 'let s="";process.stdin.on("data",c=>s+=c).on("end",()=>{for(const c of JSON.parse(s||"[]"))console.log(`- ${c.repository?.fullName??c.repository?.name??""} ${String(c.sha).slice(0,7)} ${String(c.commit?.message??"").split("\n")[0]} ${c.url}`)})'
+  else
+    echo "- gh search failed"
+  fi
+  echo
+  echo "## PRs of $person (updated $today)"
+  if out=$(gh search prs --author "$person" --updated ">=$today" --limit 100 --json title,url,state,isDraft 2>/dev/null); then
+    printf '%s' "$out" | node -e 'let s="";process.stdin.on("data",c=>s+=c).on("end",()=>{for(const p of JSON.parse(s||"[]"))console.log(`- ${p.title} ${p.url} state=${p.state} draft=${p.isDraft}`)})'
+  else
+    echo "- gh search failed"
+  fi
+  exit 0
+fi
+
 tasks=""
 command -v awb >/dev/null 2>&1 && tasks=$(awb tasks --since 1d --json 2>/dev/null)
 
