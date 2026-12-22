@@ -135,6 +135,12 @@ Each run is a row in the `job_runs` table of `awb.db`, with the state `running`,
 
 The **Schedule** tab of the UI shows the same data, a **Run now** button for each job, and the output of each run.
 
+### Dreaming
+
+When `schedule.json` has a `standup` job, the daemon adds a `dreaming` job at the same time, on Friday. To change the day or the time, add your own `dreaming` job to the file. The job reads the user messages of the last 7 days in `~/.claude/projects/*/*.jsonl` (or `$CLAUDE_CONFIG_DIR`). An agent finds each correction, each request that the user made two times, and each job that the user did more than one time. Then it changes the memory files: `~/.claude/projects/*/memory/*.md` and `$AWB_HOME/repos/*.md`. The job writes no other file. A skill change is a proposal only, and the job does not apply it.
+
+The output is `$AWB_HOME/schedule/dreaming/<YYYY-MM-DD>.json`. It has the path, the text before and the text after of each change. To undo a change, copy the text before back to the file. The **Dreaming** tab of the UI shows each run with its changes and its proposals.
+
 ## Files in a repo
 
 - **Playbook:** a repo can replace the default playbook with `.awb/playbook.md`.
