@@ -143,7 +143,8 @@ export function taskRoutes(
       }
       if (!["waiting", "doing", "failed"].includes(t.status)) return send(409, { error: `task ${t.id} is ${t.status}` }), true;
       const rewrite: string[] = Array.isArray(b.rewrite) ? b.rewrite.map(String) : [];
-      const unknown = rewrite.filter((id) => !t.claims.some((c) => c.id === id));
+      const only: string[] = Array.isArray(b.claims) ? b.claims.map(String) : [];
+      const unknown = [...rewrite, ...only].filter((id) => !t.claims.some((c) => c.id === id));
       if (unknown.length) return send(400, { error: `no claim ${unknown.join(", ")} in task ${t.id}` }), true;
 
       const ctrl = new AbortController();
@@ -154,10 +155,10 @@ export function taskRoutes(
       stacks.setStatus(t.id, "doing");
       const attempt = stacks.startAttempt(t.id, typeof b.sessionId === "string" ? b.sessionId : null);
       const ids = { task: t.id, attempt, session: typeof b.sessionId === "string" ? b.sessionId : undefined };
-      log("info", "prove", "start", { ...ids, rewrite: rewrite.length ? rewrite : undefined });
+      log("info", "prove", "start", { ...ids, rewrite: rewrite.length ? rewrite : undefined, claims: only.length ? only : undefined });
       let after: TaskStatus = before === "failed" ? "failed" : "waiting";
       try {
-        const r = await prove(t, b.worktree, readRunFile(home, b.repo, b.worktree), { ...proveDeps, deadline: Number(b.deadline) || undefined, seedDir: seedDir(home, b.repo), signal: ctrl.signal, log: (msg) => (line({ log: msg }), log("info", "prove", "step", { ...ids, msg })), warn: (event, f) => log("warn", "prove", event, { ...ids, ...f }) }, rewrite, carriedClaims(stacks, t));
+        const r = await prove(t, b.worktree, readRunFile(home, b.repo, b.worktree), { ...proveDeps, deadline: Number(b.deadline) || undefined, seedDir: seedDir(home, b.repo), signal: ctrl.signal, log: (msg) => (line({ log: msg }), log("info", "prove", "step", { ...ids, msg })), warn: (event, f) => log("warn", "prove", event, { ...ids, ...f }) }, rewrite, carriedClaims(stacks, t), only);
         stacks.saveGate(attempt, r.gate);
         if (r.writer?.usd != null) stacks.setWriterCost(attempt, r.writer.usd);
         const failed = r.gate.rows.filter((x) => x.status === "FAIL").map((x) => `${x.id}: ${x.reasons.join(", ")}`);
@@ -352,6 +353,20 @@ export function taskRoutes(
       try {
         if (!Array.isArray(b.ids) || !b.ids.length) throw new StackError("ids must be a non-empty list", 400);
         return send(200, { removed: stacks.remove(b.ids.map(String)) }), true;
+      } catch (err) {
+        return fail(err), true;
+      }
+    }
+
+    const approveMatch = url.pathname.match(/^\/api\/tasks\/([\w-]+)\/approve$/);
+    if (req.method === "POST" && approveMatch) {
+      const b = await body();
+      try {
+        const t = stacks.find(approveMatch[1]);
+        if (!t) return send(404, { error: `no task ${approveMatch[1]}` }), true;
+        const next = stacks.approve(t.id, String(b.claim ?? ""), typeof b.note === "string" ? b.note : "");
+        log("info", "gate", "approve", { task: t.id, claim: b.claim, note: next.approvals[b.claim].note });
+        return send(200, next.approvals), true;
       } catch (err) {
         return fail(err), true;
       }
