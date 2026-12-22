@@ -1,6 +1,6 @@
 # Decision: how a full local validation runs on this machine
 
-**Superseded in part (2026-12-18):** D1 and D2 no longer apply. Do not use `klaviyo-local-seed` or `assetSource`. The proof script makes its own data through the local UI or the local app API. See "Decided" in `docs/TODO.md`.
+**Superseded in part (2026-12-18):** D1 and D2 no longer apply. Do not use `klaviyo-local-seed` or `assetSource`. The proof script makes its own data through the local UI, the local app API, or a Django shell script that inserts rows. An error in the Docker logs fails the gate. See "Decided" in `docs/TODO.md`.
 
 ## Brief
 
