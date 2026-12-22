@@ -10,6 +10,7 @@ import { claimsWithoutTest, proofMarkdown, readClaimProofs, testFileClaim } from
 import { costReport, costText } from "./cost.ts";
 import type { DatabaseSync } from "node:sqlite";
 import { ship, ShipRefused, syncStatus } from "./ship.ts";
+import { mergeState, mergeTask } from "./merge-route.ts";
 import { resumeStopped, retryCount, type createRunner } from "./runner.ts";
 import { currentLimit, setStackLimit } from "./config.ts";
 import type { Reviews } from "./review.ts";
@@ -369,6 +370,18 @@ export function taskRoutes(
         const next = stacks.approve(t.id, String(b.claim ?? ""), typeof b.note === "string" ? b.note : "");
         log("info", "gate", "approve", { task: t.id, claim: b.claim, note: next.approvals[b.claim].note });
         return send(200, next.approvals), true;
+      } catch (err) {
+        return fail(err), true;
+      }
+    }
+
+    const mergeMatch = url.pathname.match(/^\/api\/tasks\/([\w-]+)\/merge$/);
+    if (mergeMatch && (req.method === "GET" || req.method === "POST")) {
+      try {
+        if (req.method === "GET") return send(200, await mergeState(stacks, mergeMatch[1])), true;
+        const r = await mergeTask(stacks, mergeMatch[1]);
+        log(r.merged ? "info" : "warn", "merge", r.merged ? "merged" : "refused", { task: mergeMatch[1], reason: r.merged ? undefined : r.reason });
+        return send(r.merged ? 200 : 409, r.merged ? r : { error: r.reason }), true;
       } catch (err) {
         return fail(err), true;
       }
