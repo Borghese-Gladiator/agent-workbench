@@ -1,6 +1,6 @@
 ---
 name: sprint
-description: Use when the user asks for this week's sprint tickets, next week's sprint tickets, a sprint plan, weekly goals, or "what should I work on this week". Reads the user's Linear tickets in the current and the next cycle, groups them into outcome goals with the rules of the "Weekly Goals and Outcomes (Monday)" Linear Loop, proposes next week's tickets, and publishes one artifact with collapsible sections. Only reads Linear. Never changes a ticket.
+description: Use when the user asks for this week's sprint tickets, next week's sprint tickets, a sprint plan, weekly goals, or "what should I work on this week". Reads the user's Linear tickets in the current and the next cycle, groups them into outcome goals with the rules of the "Weekly Goals and Outcomes (Monday)" Linear Loop, proposes next week's tickets, lists the user's GitHub PRs of the week with their review state, and publishes one artifact with collapsible sections. Only reads Linear and GitHub. Never changes a ticket or a PR.
 argument-hint: "[team key, default ADV2]"
 ---
 
@@ -88,7 +88,11 @@ List each of these as one line, with the ticket id:
 - A sub-ticket in the cycle when its parent is also in the cycle. The work counts twice.
 - A Ready ticket in the cycle that is blocked by an open ticket.
 
-## 6. Build the data
+## 6. Read my PRs of the week
+
+Run `node <base directory of this skill>/scripts/prs.mjs`. It uses the same `gh search prs --author @me` as the standup PR source, from Monday of this week. It prints the PRs under Open, Merged and Closed. Each line has the title, the URL, `review=<state>` and `draft` for a draft PR. Put each line in `myPrs` (step 7). Do not change a PR.
+
+## 7. Build the data
 
 Write `sprint-data.json` in the session scratchpad. Use this shape:
 
@@ -116,6 +120,7 @@ Write `sprint-data.json` in the session scratchpad. Use this shape:
   "offCycle": ["ADV2-1003"],
   "offCycleWhy": {"ADV2-1003": "<one reason>"},
   "hygiene": ["ADV2-866 has no estimate"],
+  "myPrs": {"open": [{"t": "<title>", "u": "<url>", "r": "Review required", "draft": false}], "merged": [], "closed": []},
   "method": ["<one line for each Loop rule that you applied, and each call that you made>"]
 }
 ```
@@ -125,9 +130,10 @@ Write `sprint-data.json` in the session scratchpad. Use this shape:
 - Put every ticket that a goal, `lastWeek`, `pool`, `offCycle` or `blockedBy` names in `tickets`.
 - If the document has no section for last week, leave out `lastWeek`. The page then hides that section.
 - `notes[].kind` is `risk` (red) or `info` (blue).
+- `myPrs[].r` is the `review=` value of the `prs.mjs` line. `draft` is true when the line ends with `draft`.
 - Every number in `headline` and `lede` comes from the data. The page counts the figures itself.
 
-## 7. Render and publish
+## 8. Render and publish
 
 1. Fill the template. It replaces `__SPRINT_DATA__` with the JSON, and escapes `</` so that a title cannot close the script tag:
    ```sh
@@ -137,12 +143,13 @@ Write `sprint-data.json` in the session scratchpad. Use this shape:
 3. Publish `index.html` with `mcp__claude-artifacts__publish_files`. Title: `Sprint plan <cycle name>`. Icon: `calendar`.
 4. To update the page later in the same week, publish again with the `slug` and the `base_version` of the last publish.
 
-## 8. Report
+## 9. Report
 
 Give the user the artifact URL and four lines: the closed count of last week's promises, the goal count and the closed count this week, the ticket count proposed for next week, and the hygiene count. Do not repeat the tables in the chat.
 
 ## Rules
 
-- Do not change a ticket, a cycle, an estimate or a Linear document. Do not post to Slack.
+- Do not change a ticket, a cycle, an estimate, a Linear document or a PR. Do not post to Slack.
+- Every PR in the artifact comes from the `prs.mjs` output of this run.
 - Every ticket in the artifact comes from a Linear call in this run. Do not use a ticket from memory.
 - For a `linear.app/klaviyo/...` link, use the Linear MCP. Do not use curl or fetch.
