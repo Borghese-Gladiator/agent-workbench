@@ -1,6 +1,6 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
-import { devNull, tmpdir } from "node:os";
+import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { isWindows } from "../packages/daemon/src/paths.ts";
@@ -42,9 +42,13 @@ export function makeWork(): { dir: string; remove: () => void } {
   return { dir, remove: () => (keep ? console.error(`work dir kept: ${dir}`) : rmSync(dir, { recursive: true, force: true })) };
 }
 
+const gitEmpty = mkdtempSync(join(tmpdir(), "awb-git-empty-"));
+const emptyConfig = join(gitEmpty, "config");
+writeFileSync(emptyConfig, "");
+
 export const gitEnv = (env: NodeJS.ProcessEnv = {}): NodeJS.ProcessEnv => ({
   ...process.env,
-  GIT_CONFIG_GLOBAL: devNull,
+  GIT_CONFIG_GLOBAL: emptyConfig,
   GIT_CONFIG_NOSYSTEM: "1",
   GIT_AUTHOR_NAME: "t",
   GIT_AUTHOR_EMAIL: "t@t",
@@ -54,7 +58,7 @@ export const gitEnv = (env: NodeJS.ProcessEnv = {}): NodeJS.ProcessEnv => ({
 });
 
 export async function git(cwd: string, ...args: string[]): Promise<string> {
-  const r = await exec("git", ["-c", `core.hooksPath=${devNull}`, ...args], { cwd, env: gitEnv() });
+  const r = await exec("git", ["-c", `core.hooksPath=${join(gitEmpty, "hooks")}`, ...args], { cwd, env: gitEnv() });
   if (r.code !== 0) throw new Error(`git ${args.join(" ")} failed: ${r.stderr}`);
   return r.stdout.trim();
 }
