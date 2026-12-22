@@ -94,7 +94,7 @@ export function taskRoutes(
     const missing_tests = claimsWithoutTest(t.claims, tests).map((c) => c.id);
     const testLog = join(t.folder, "proof", "test.log");
     const test_log = existsSync(testLog) ? readFileSync(testLog, "utf8").slice(-4000) : null;
-    const logs = join(t.folder, "proof", "logs");
+    const logs = [...(home ? [join(home, "tasks", t.id, "proof", "logs")] : []), join(t.folder, "proof", "logs")].find(existsSync) ?? "";
     const container_logs = existsSync(logs) ? Object.fromEntries(readdirSync(logs).filter((f) => f.endsWith(".log")).map((f) => [f.slice(0, -4), readFileSync(join(logs, f), "utf8").slice(-4000)])) : {};
     return { ...t, stack: stacks.get(t.stack_id), attempts, transcripts, specs, missing_tests, test_log, container_logs, log: lines, writer_end, worktree, tool_calls, cost_usd: sessionUsd + writerUsd, writer_usd: writerUsd, code_reviews };
   }
