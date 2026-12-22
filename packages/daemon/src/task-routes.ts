@@ -6,7 +6,7 @@ import { FINISHED, parseSince, StackError, validateTasks, type Stacks, type Task
 import { LEVELS, logText, readLog, type Level, type Log, type LogFilter } from "./log.ts";
 import { prove, run, type CarriedTask, type ProveDeps } from "./prove.ts";
 import { readRunFile, seedDir } from "./run-md.ts";
-import { claimsWithoutTest, testFileClaim } from "./proof-tests.ts";
+import { claimsWithoutTest, proofMarkdown, readClaimProofs, testFileClaim } from "./proof-tests.ts";
 import { costReport, costText } from "./cost.ts";
 import type { DatabaseSync } from "node:sqlite";
 import { ship, ShipRefused, syncStatus } from "./ship.ts";
@@ -94,7 +94,9 @@ export function taskRoutes(
     const missing_tests = claimsWithoutTest(t.claims, tests).map((c) => c.id);
     const testLog = join(t.folder, "proof", "test.log");
     const test_log = existsSync(testLog) ? readFileSync(testLog, "utf8").slice(-4000) : null;
-    return { ...t, stack: stacks.get(t.stack_id), attempts, transcripts, specs, missing_tests, test_log, log: lines, writer_end, worktree, tool_calls, cost_usd: sessionUsd + writerUsd, writer_usd: writerUsd, code_reviews };
+    const proofs = readClaimProofs(t.folder, t.claims);
+    const proof_md = proofs.length ? proofMarkdown(proofs) : null;
+    return { ...t, stack: stacks.get(t.stack_id), attempts, transcripts, specs, missing_tests, test_log, proofs, proof_md, log: lines, writer_end, worktree, tool_calls, cost_usd: sessionUsd + writerUsd, writer_usd: writerUsd, code_reviews };
   }
 
   async function handle(req: IncomingMessage, res: ServerResponse, url: URL, body: () => Promise<Json>): Promise<boolean> {
