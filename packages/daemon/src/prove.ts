@@ -239,19 +239,28 @@ export async function prove(task: Task, worktree: string, runMdText: string, dep
   if (testCmd) writer = await writeMissing(testClaims, tests, proof, deps.log, (c) => eachClaim(c, (one) => runTestWriter(folder, worktree, one, testCmd, deps)));
 
   if (seed && !deps.seedDir) throw new Error("run.md has a '## seed' section, but no seed folder is set");
-  const seedPath = seed ? seedCopy(await seedCache(seed, worktree, deps.seedDir!, proof, deps.log)) : undefined;
-  const app = runMd ? await startApp(runMd, worktree, deps.log, seedPath) : null;
+  const freshSeed = async () => (seed ? seedCopy(await seedCache(seed, worktree, deps.seedDir!, proof, deps.log)) : undefined);
+  let app = runMd ? await startApp(runMd, worktree, deps.log, await freshSeed()) : null;
   try {
     if (runMd && app) {
-      writeFileSync(join(folder, "claims.md"), claimsMarkdown({ title: task.title, claims: browserClaims }, app.url));
-      writeFileSync(join(folder, "playwright.config.ts"), proofConfig(app.url));
+      const url = app.url;
+      writeFileSync(join(folder, "claims.md"), claimsMarkdown({ title: task.title, claims: browserClaims }, url));
+      writeFileSync(join(folder, "playwright.config.ts"), proofConfig(url));
       if (!existsSync(join(tests, "seed.spec.ts"))) {
         writeFileSync(
           join(tests, "seed.spec.ts"),
           `import { test } from "@playwright/test";\ntest("seed", async ({ page }) => {\n  await page.goto(${JSON.stringify(runMd.ready)});\n});\n`,
         );
       }
-      writer = (await writeMissing(browserClaims, tests, proof, deps.log, (c) => eachClaim(c, (one) => runWriter(folder, one, app.url, runMd.ready, deps, seed?.about)))) ?? writer;
+      const browserWriter = await writeMissing(browserClaims, tests, proof, deps.log, (c) => eachClaim(c, (one) => runWriter(folder, one, url, runMd.ready, deps, seed?.about)));
+      writer = browserWriter ?? writer;
+      if (browserWriter) {
+        deps.log("app: restart on a fresh seed, because the test writer used the app");
+        app.stop();
+        app = null;
+        app = await startApp(runMd, worktree, deps.log, await freshSeed());
+        writeFileSync(join(folder, "playwright.config.ts"), proofConfig(app.url));
+      }
     }
 
     writeFileSync(join(proof, "test-hash.txt"), testHash(tests) + "\n");
