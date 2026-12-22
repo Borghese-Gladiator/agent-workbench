@@ -111,7 +111,7 @@ function ClaimRow({ c, r, t, reload }: { c: Json; r?: Json; t: Json; reload: () 
       ${failed ? html`<p>Reason: <span class="FAIL">${reasonText || "no reason saved"}</span></p>` : null}
       ${failed && error ? html`<pre class="wrap" aria-label=${"Test output of " + c.id}>${error.replace(/\u001b\[[0-9;]*m/g, "")}</pre>` : null}
       ${failed && c.proof === "test" && t.test_log ? html`<details><summary>Test log</summary><pre class="wrap">${t.test_log.replace(/\u001b\[[0-9;]*m/g, "")}</pre></details>` : null}
-      ${!c.carried && t.container_logs?.[c.id] ? html`<details open=${failed}><summary>Container logs</summary><pre class="wrap" aria-label=${"Container logs of " + c.id}>${t.container_logs[c.id].replace(/\u001b\[[0-9;]*m/g, "")}</pre></details>` : null}
+      ${!c.carried && t.container_logs?.[c.id] ? html`<p>Container logs</p><pre class="wrap" aria-label=${"Container logs of " + c.id}>${t.container_logs[c.id].replace(/\u001b\[[0-9;]*m/g, "")}</pre>` : null}
       ${videos.length ? html`<p><a href=${file(videos.at(-1)!)} target="_blank">Open video</a>${traces.length ? html` <span class="muted">· open the trace with</span> <code>npx playwright show-trace ${traces.at(-1)}</code>` : null}</p>` : null}
       ${videos.map((v: string) => html`<video controls preload="metadata" src=${file(v)}></video>`)}
       ${traces.map(
