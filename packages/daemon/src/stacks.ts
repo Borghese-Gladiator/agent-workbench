@@ -1,6 +1,6 @@
 import type { DatabaseSync } from "node:sqlite";
 import { randomUUID } from "node:crypto";
-import type { Claim, GateResult } from "./gate.ts";
+import { approve, type Approvals, type Claim, type GateResult } from "./gate.ts";
 
 export type TaskStatus = "waiting" | "doing" | "done" | "failed" | "merged" | "closed";
 
@@ -21,6 +21,7 @@ export type Task = {
   pr_number: number | null;
   pr_url: string | null;
   fail_reason: string | null;
+  approvals: Approvals;
 };
 
 export type TaskRow = Task & { repo: string; created_at: string; failed_claims: string[]; last_gate_at: string | null; end_state: EndState };
@@ -114,6 +115,7 @@ export function migrateStacks(db: DatabaseSync) {
   if (!cols.includes("fail_reason")) db.exec("ALTER TABLE tasks ADD COLUMN fail_reason TEXT;");
   if (!cols.includes("context")) db.exec("ALTER TABLE tasks ADD COLUMN context TEXT NOT NULL DEFAULT ''; ALTER TABLE tasks ADD COLUMN description TEXT NOT NULL DEFAULT '';");
   if (!cols.includes("gaps")) db.exec("ALTER TABLE tasks ADD COLUMN gaps TEXT NOT NULL DEFAULT '[]'; ALTER TABLE tasks ADD COLUMN notes TEXT NOT NULL DEFAULT '';");
+  if (!cols.includes("approvals")) db.exec("ALTER TABLE tasks ADD COLUMN approvals TEXT NOT NULL DEFAULT '{}';");
   const attemptCols = (db.prepare("PRAGMA table_info(attempts)").all() as { name: string }[]).map((c) => c.name);
   if (!attemptCols.includes("writer_usd")) db.exec("ALTER TABLE attempts ADD COLUMN writer_usd REAL;");
   db.exec(`
@@ -177,7 +179,7 @@ export function validateTasks(tasks: unknown): TaskInput[] {
 }
 
 export function createStacks(db: DatabaseSync, taskFolder: (taskId: string) => string) {
-  const row = (r: any): Task => ({ ...r, claims: JSON.parse(r.claims), gaps: JSON.parse(r.gaps ?? "[]"), notes: r.notes ?? "" });
+  const row = (r: any): Task => ({ ...r, claims: JSON.parse(r.claims), gaps: JSON.parse(r.gaps ?? "[]"), notes: r.notes ?? "", approvals: JSON.parse(r.approvals ?? "{}") });
   const q = {
     stack: db.prepare("SELECT * FROM stacks WHERE id = ?"),
     tasks: db.prepare("SELECT * FROM tasks WHERE stack_id = ? ORDER BY position"),
@@ -209,6 +211,7 @@ export function createStacks(db: DatabaseSync, taskFolder: (taskId: string) => s
     delGates: db.prepare("DELETE FROM gate_results WHERE attempt_id IN (SELECT id FROM attempts WHERE task_id = ?)"),
     delAttempts: db.prepare("DELETE FROM attempts WHERE task_id = ?"),
     setStatus: db.prepare("UPDATE tasks SET status = ? WHERE id = ?"),
+    setApprovals: db.prepare("UPDATE tasks SET approvals = ? WHERE id = ?"),
     setPr: db.prepare("UPDATE tasks SET pr_number = ?, pr_url = ?, status = 'done', fail_reason = NULL WHERE id = ?"),
     shipped: db.prepare("SELECT t.*, s.repo FROM tasks t JOIN stacks s ON s.id = t.stack_id WHERE t.status = 'done' AND t.pr_number IS NOT NULL"),
     addAttempt: db.prepare("INSERT INTO attempts (id, task_id, session_id, started_at) VALUES (?, ?, ?, ?)"),
@@ -346,6 +349,16 @@ export function createStacks(db: DatabaseSync, taskFolder: (taskId: string) => s
     setStatus(taskId: string, status: TaskStatus) {
       q.setStatus.run(status, taskId);
     },
+    approve(taskId: string, claimId: string, note: string) {
+      const t = this.task(taskId);
+      if (!t) throw new StackError(`no task ${taskId}`, 404);
+      if (!t.claims.some((c) => c.id === claimId)) throw new StackError(`no claim ${claimId} in task ${taskId}`, 400);
+      if (!note.trim()) throw new StackError("an approval needs a note", 400);
+      const g = this.history(taskId).flatMap((a) => a.gates).at(-1)?.result as GateResult | undefined;
+      if (g?.rows.find((r) => r.id === claimId)?.status !== "FAIL") throw new StackError(`claim ${claimId} did not fail in the last gate`, 400);
+      q.setApprovals.run(JSON.stringify({ ...t.approvals, [claimId]: { note: note.trim(), at: new Date().toISOString() } }), taskId);
+      return this.task(taskId)!;
+    },
     stacks(limit = 50): Stack[] {
       return (q.allStacks.all(limit) as { id: string }[]).map((r) => get(r.id)!);
     },
@@ -383,8 +396,8 @@ export function createStacks(db: DatabaseSync, taskFolder: (taskId: string) => s
         .map((r) => {
           const t = row(r) as TaskRow;
           const g = q.lastGate.get(t.id) as { result: string; at: string } | undefined;
-          const result = g && (JSON.parse(g.result) as GateResult);
-          t.failed_claims = result ? result.rows.filter((x) => x.status === "FAIL").map((x) => x.id) : [];
+          const result = g && approve(JSON.parse(g.result) as GateResult, t.approvals);
+          t.failed_claims = result ? result.rows.filter((x) => x.status === "FAIL" && x.approved === undefined).map((x) => x.id) : [];
           t.last_gate_at = g?.at ?? null;
           t.end_state = endState(t, result ? result.pass : null);
           return t;

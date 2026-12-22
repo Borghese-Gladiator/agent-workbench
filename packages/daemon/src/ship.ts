@@ -152,7 +152,9 @@ ${order.join("\n")}
     ...(b.notes?.trim() ? [`\n${b.notes.trim()}`] : []),
   ];
   const works = passed(b).map((c) => `- ${c.short ?? c.text}`);
-  const failed = b.claims.filter((c) => !passed(b).includes(c)).map((c) => `- ${c.short ?? c.text} (not proven)`);
+  const noteOf = (c: Claim) => b.gate.rows.find((r) => r.id === c.id)?.approved;
+  const approved = b.claims.filter((c) => noteOf(c) !== undefined).map((c) => `- ${c.short ?? c.text} (note: ${noteOf(c)})`);
+  const failed = b.claims.filter((c) => !passed(b).includes(c) && noteOf(c) === undefined).map((c) => `- ${c.short ?? c.text} (not proven)`);
   const gaps = [...failed, ...(b.gaps ?? []).map((g) => `- ${g}`)];
   const output = b.output?.trim()
     ? `<details>
@@ -182,7 +184,7 @@ ${mergeOrder}## What works
 
 ${works.join("\n") || "- Nothing is proven yet."}
 
-## What does not work
+${approved.length ? `## Approved by the user, not proven by the run\n\n${approved.join("\n")}\n\n` : ""}## What does not work
 
 ${gaps.join("\n") || "- No known gaps."}
 
@@ -329,7 +331,7 @@ export async function ship(task: Task, worktree: string, runMdText: string, log:
   if (!existsSync(task.folder)) throw new ShipRefused("no proof yet: run awb prove first");
   const folder = realpathSync(task.folder);
 
-  const gate = gateFromDisk(task.claims, folder, worktree);
+  const gate = gateFromDisk(task.claims, folder, worktree, task.approvals);
   const table = claimTable(gate);
   if (!gate.pass) throw new ShipRefused("the gate fails; fix the code, commit, and run awb prove", table);
   log(`gate: PASS at ${gate.head.slice(0, 10)}`);

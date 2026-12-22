@@ -20,7 +20,10 @@ export type GateInput = {
   baseReports?: Record<string, Report>;
   carried?: Carried[];
   screenshotOf?: (id: string) => string | null;
+  approvals?: Approvals;
 };
+
+export type Approvals = Record<string, { note: string; at: string }>;
 
 export type Carried = { label: string; claims: Claim[]; report: Report };
 
@@ -33,6 +36,7 @@ export type GateRow = {
   traces: string[];
   error?: string;
   sameOnBase?: boolean;
+  approved?: string;
 };
 export type GateResult = { pass: boolean; rows: GateRow[]; head: string; reasons: string[] };
 
@@ -95,7 +99,12 @@ export function runGate(input: GateInput): GateResult {
     ...input.claims.map((c) => row(c, specs, c.id, baseSpecs)),
     ...(input.carried ?? []).flatMap((k) => k.claims.map((c) => row(c, specsOf(k.report), `${k.label}/${c.id}`))),
   ];
-  return { pass: rows.length > 0 && rows.every((r) => r.status === "PASS"), rows, head: input.head, reasons: global };
+  return approve({ pass: false, rows, head: input.head, reasons: global }, input.approvals);
+}
+
+export function approve(g: GateResult, approvals: Approvals = {}): GateResult {
+  const rows: GateRow[] = g.rows.map(({ approved: _, ...r }) => (r.status === "FAIL" && approvals[r.id] && !g.reasons?.length ? { ...r, approved: approvals[r.id].note } : r));
+  return { ...g, rows, pass: rows.length > 0 && rows.every((r) => r.status === "PASS" || r.approved !== undefined) };
 }
 
 const unescape = (s: string) =>
@@ -126,7 +135,7 @@ export function junitReport(xml: string): Report {
 export function claimTable(g: GateResult): string {
   const lines = g.rows.map(
     (r) =>
-      `${r.id.padEnd(5)} ${r.status}  tests=${r.tests}${r.reasons.length ? "  " + r.reasons.join(", ") : ""}${r.error ? `  error: ${r.error}` : ""}`,
+      `${r.id.padEnd(5)} ${r.status}${r.approved !== undefined ? " (approved by the user)" : ""}  tests=${r.tests}${r.reasons.length ? "  " + r.reasons.join(", ") : ""}${r.error ? `  error: ${r.error}` : ""}`,
   );
   return [...lines, `gate: ${g.pass ? "PASS" : "FAIL"} at ${g.head.slice(0, 10)}`].join("\n");
 }

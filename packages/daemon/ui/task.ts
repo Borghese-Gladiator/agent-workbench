@@ -30,13 +30,13 @@ function RetryTask({ t, setMsg, reload }: { t: Json; setMsg: (m: Msg) => void; r
   return html`<button class="primary" onClick=${retry}>Retry</button>`;
 }
 
-async function streamRewrite(t: Json, ids: string[], setOut: (s: string) => void) {
+async function streamRewrite(t: Json, ids: string[], setOut: (s: string) => void, key: "rewrite" | "claims" = "rewrite") {
   let text = "";
   setOut(text);
   const r = await fetch("/api/prove", {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ repo: t.stack.repo, branch: t.branch, worktree: t.worktree, rewrite: ids }),
+    body: JSON.stringify({ repo: t.stack.repo, branch: t.branch, worktree: t.worktree, [key]: ids }),
   });
   if (!r.ok || !r.body) {
     setOut((await r.json()).error);
@@ -90,9 +90,13 @@ function Rewrite({ t, setMsg }: { t: Json; setMsg: (m: Msg) => void }) {
 function ClaimRow({ c, r, t, reload }: { c: Json; r?: Json; t: Json; reload: () => void }) {
   const hasTest = c.carried ? null : !t.missing_tests.includes(c.id);
   const status = r?.status ?? "waiting";
-  const failed = status === "FAIL";
+  const approval = c.carried ? null : t.approvals?.[c.id];
+  const failed = status === "FAIL" && !approval;
   const [busy, setBusy] = useState(false);
   const [out, setOut] = useState<string | null>(null);
+  const [noting, setNoting] = useState(false);
+  const [note, setNote] = useState("");
+  const [err, setErr] = useState("");
   const error = typeof r?.error === "string" ? r.error : r?.error?.message;
   const reasonText = [...(r?.reasons ?? []), ...(error ? [error] : [])].join(", ").replace(/\u001b\[[0-9;]*m/g, "");
   const videos: string[] = r?.videos ?? [];
@@ -103,10 +107,32 @@ function ClaimRow({ c, r, t, reload }: { c: Json; r?: Json; t: Json; reload: () 
     setBusy(false);
     reload();
   };
-  return html`<details class="ev claim" id=${"claim-" + c.id} open=${failed}><summary style="grid-template-columns: 72px 90px 1fr auto">
-      <b class="mono">${c.id}</b><${Chip} s=${status} label=${r ? undefined : "Not run"} /><span>${c.text}${reasonText ? html`<span class="note FAIL">${reasonText}</span>` : null}</span>
+  const retry = async () => {
+    setBusy(true);
+    await streamRewrite(t, [c.id], setOut, "claims");
+    setBusy(false);
+    reload();
+  };
+  const save = async (e: Event) => {
+    e.preventDefault();
+    if (!note.trim()) return setErr("Write a note.");
+    try {
+      await post("/api/tasks/" + t.id + "/approve", { claim: c.id, note });
+      reload();
+    } catch (x) {
+      setErr((x as Error).message);
+    }
+  };
+  return html`<details class="ev claim" id=${"claim-" + c.id} open=${failed || !!approval}><summary style="grid-template-columns: 72px 90px 1fr auto">
+      <b class="mono">${c.id}</b>${approval ? html`<${Chip} s="PASS" label="Approved by the user" />` : html`<${Chip} s=${status} label=${r ? undefined : "Not run"} />`}<span>${c.text}${reasonText && !approval ? html`<span class="note FAIL">${reasonText}</span>` : null}</span>
       ${failed && !c.carried ? html`<button disabled=${busy} onClick=${rewrite}>Rewrite this test</button>` : null}</summary>
     <div style="padding: 4px 4px 12px">
+      ${approval ? html`<p aria-label=${"Approval note of " + c.id}>Note: ${approval.note}</p>` : null}
+      ${failed && !c.carried
+        ? html`<div class="toolbar"><button onClick=${() => setNoting(true)}>Approve</button><button disabled=${!t.worktree || busy} onClick=${retry}>Retry</button></div>
+          ${noting ? html`<form onSubmit=${save}><label>Note <textarea aria-label="Note" value=${note} onInput=${(e: Event) => setNote((e.target as HTMLTextAreaElement).value)}></textarea></label> <button class="primary">Save</button></form>` : null}
+          ${err ? html`<p class="FAIL" role="alert">${err}</p>` : null}`
+        : null}
       ${hasTest === null ? null : html`<p class=${hasTest ? "muted" : "FAIL"}>${hasTest ? "Test file written." : "No test file."}</p>`}
       ${failed ? html`<p>Reason: <span class="FAIL">${reasonText || "no reason saved"}</span></p>` : null}
       ${failed && error ? html`<pre class="wrap" aria-label=${"Test output of " + c.id}>${error.replace(/\u001b\[[0-9;]*m/g, "")}</pre>` : null}
@@ -202,11 +228,11 @@ export function TaskView({ d, id, tab }: { d: Data; id: string; tab: string }) {
     return (c?.text ?? id) + " (claim of the task below: " + (below?.title ?? label) + ")";
   };
   const claimRows: Json[] = [...t.claims, ...rows.filter((r) => !t.claims.some((c: Json) => c.id === r.id)).map((r) => ({ id: r.id, text: carriedText(r.id), carried: true }))];
-  const passed = claimRows.filter((c) => rows.find((r) => r.id === c.id)?.status === "PASS").length;
+  const passed = claimRows.filter((c) => rows.find((r) => r.id === c.id)?.status === "PASS" || (!c.carried && t.approvals?.[c.id])).length;
   const tested = t.claims.length - t.missing_tests.length;
   const errors = t.log.filter((l: Json) => l.level === "error").length;
-  const failedIds = rows.filter((r) => r.status === "FAIL").map((r) => r.id);
-  const failedRows = rows.filter((r) => r.status === "FAIL");
+  const failedIds = rows.filter((r) => r.status === "FAIL" && !t.approvals?.[r.id]).map((r) => r.id);
+  const failedRows = rows.filter((r) => r.status === "FAIL" && !t.approvals?.[r.id]);
   const envError = failedRows.length && failedRows.every((r) => r.sameOnBase) ? failedRows[0].error : "";
   const from = t.attempts[0]?.started_at ?? t.created_at;
   const to = t.attempts.at(-1)?.ended_at ?? null;
