@@ -40,3 +40,7 @@ Jest cannot make a screenshot. A claim about a screen needs a browser test.
 Copy `fender.browser.run.md` over `fender.run.md` for that task: it adds a Storybook `## start` block and keeps the `## test` block.
 Open the story of the screen at `/iframe.html?id=<story id>`. Read the story id from the `title` and the story name in the `*.stories.tsx` file.
 To reach a screen, open its story. If a claim needs a flow, open one story, then click through it in the test.
+
+## stack
+http: fender http://localhost:8080/
+fix: yarn dev in fender

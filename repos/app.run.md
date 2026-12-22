@@ -21,3 +21,9 @@ Each check runs only on the changed Python files that still exist. mypy runs onl
 
 The first line of `## test` stops a `bin/pytest` that runs another checkout's interpreter or imports another checkout's source.
 Without it, a test can pass against the main checkout while the worktree code is broken.
+
+## stack
+http: tilt http://localhost:10350/
+fix: s2a-login, then make up in app
+containers: docker compose -p services ps -a --format json
+fix: make up in app

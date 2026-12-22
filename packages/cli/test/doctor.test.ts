@@ -5,7 +5,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { AddressInfo } from "node:net";
-import { ALLOY_DEFAULT, LOKI_DEFAULT, logChecks, logTargets, mcpChecks } from "../src/doctor.ts";
+import { ALLOY_DEFAULT, LOKI_DEFAULT, logChecks, logTargets, mcpChecks, stackChecks } from "../src/doctor.ts";
 import { createLog } from "../../daemon/src/log.ts";
 
 const servers: Server[] = [];
@@ -83,4 +83,31 @@ test("mcpChecks: a failed claude mcp list gives one FAIL row", () => {
   const rows = mcpChecks(null);
   assert.equal(rows.length, 1);
   assert.equal(rows[0].ok, false);
+});
+
+const stackFile = (url: string, containers: object[]) =>
+  ["## stack", `http: fender ${url}`, "fix: yarn dev in fender", `containers: echo '${containers.map((c) => JSON.stringify(c)).join("\\n")}'`, "fix: make up in app", ""].join("\n");
+
+const up = { Name: "services-web-1", State: "running", Health: "healthy", ExitCode: 0 };
+
+for (const [name, containers, failed] of [
+  ["all parts up", [up, { Name: "services-init-1", State: "exited", Health: "", ExitCode: 0 }], []],
+  ["one container stopped", [up, { Name: "services-mysql-1", State: "exited", Health: "", ExitCode: 137 }], ["services-mysql-1"]],
+  ["one container unhealthy", [{ ...up, Health: "unhealthy" }], ["services-web-1"]],
+] as const) {
+  test(`stackChecks: ${name}`, async () => {
+    const url = await serve(() => [200, "ok"]);
+    const checks = await stackChecks(stackFile(url, containers as unknown as object[]));
+    assert.deepEqual(checks.filter((c) => !c.ok).map((c) => c.name), failed);
+    for (const c of checks.filter((c) => !c.ok)) assert.equal(c.fix, "make up in app");
+  });
+}
+
+test("stackChecks: a stopped fender names fender and prints yarn dev", async () => {
+  const [fender] = await stackChecks(stackFile("http://127.0.0.1:9/", [up]));
+  assert.deepEqual([fender.name, fender.ok, fender.fix], ["fender", false, "yarn dev in fender"]);
+});
+
+test("stackChecks: a run file with no stack section has no check", async () => {
+  assert.deepEqual(await stackChecks("## test\n```sh\nx\n```\n"), []);
 });
