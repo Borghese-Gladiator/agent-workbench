@@ -4,7 +4,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { prBody, findSecrets, syncStatus, ticketOf, screenshotsCommit, runChecks } from "../src/ship.ts";
+import { prBody, findSecrets, syncStatus, ticketOf, screenshotsCommit, runChecks, stateShots } from "../src/ship.ts";
 import { gateFromDisk, testHash, removeTests } from "../src/prove.ts";
 import type { GateResult } from "../src/gate.ts";
 
@@ -78,6 +78,19 @@ test("PR body: reviewer notes name the trade-offs, the owners and the task notes
 test("PR body: the screenshots table has a before and an after column", () => {
   const b = body({ shots: { C1: { base: "https://x/C1-base.png", head: "https://x/C1-head.png" }, C2: { head: "https://x/C2-head.png" } } });
   assert.match(b, /## Screenshots\n\n\| Before \| After \|\n\| --- \| --- \|\n\| !\[C1 before\]\(https:\/\/x\/C1-base\.png\) \| !\[C1 after\]\(https:\/\/x\/C1-head\.png\) \|\n\| none \| !\[C2 after\]\(https:\/\/x\/C2-head\.png\) \|/);
+});
+
+test("PR body: each state screenshot of a claim gets one image with the state name as its caption", () => {
+  const dir = mkdtempSync(join(tmpdir(), "awb-states-"));
+  for (const s of ["empty", "with-data", "error", "other"]) writeFileSync(join(dir, `C1-${s}.png`), "");
+  writeFileSync(join(dir, "C1.png"), "");
+  const states = stateShots(dir, claims);
+  assert.deepEqual(states.C1.map((s) => s.state), ["empty", "error", "other", "with data"]);
+  assert.equal(states.C2, undefined);
+  const b = section(body({ states }), "States");
+  assert.match(b, /\*\*C1: Shows \\\| X wins\*\*\n\n\| empty \| error \| other \| with data \|/);
+  assert.equal(b.match(/!\[[^\]]+\]\(/g)?.length, 4);
+  assert.doesNotMatch(body({ states: {} }), /## States/);
 });
 
 test("PR body: a browser claim with no screenshot gets an open checklist line", () => {

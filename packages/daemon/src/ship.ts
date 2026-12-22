@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { claimTable, type Claim, type GateResult } from "./gate.ts";
 import { gateFromDisk, PROOF_DIR, run, testFileClaim } from "./prove.ts";
 import { fillTest, parseChecks, parseTest } from "./run-md.ts";
@@ -13,6 +13,22 @@ export function findSecrets(files: { name: string; text: string }[]): string[] {
 
 export type Check = { cmd: string; code: number; out: string };
 export type Shot = { base?: string; head?: string };
+export type StateShot = { state: string; path: string };
+
+export function stateShots(screens: string, claims: Claim[]): Record<string, StateShot[]> {
+  if (!existsSync(screens)) return {};
+  const files = readdirSync(screens).sort();
+  const out: Record<string, StateShot[]> = {};
+  for (const c of claims) {
+    const re = new RegExp(`^${c.id}-(.+)\\.png$`, "i");
+    const list = files.flatMap((f) => {
+      const m = f.match(re);
+      return m ? [{ state: m[1].replaceAll(/[-_]+/g, " "), path: join(screens, f) }] : [];
+    });
+    if (list.length) out[c.id] = list;
+  }
+  return out;
+}
 
 export type BodyInput = {
   title: string;
@@ -25,6 +41,7 @@ export type BodyInput = {
   gate: GateResult;
   runs?: Run[];
   shots?: Record<string, Shot>;
+  states?: Record<string, StateShot[]>;
   checks?: Check[];
   baseRan?: boolean;
   tradeoffs?: string[];
@@ -116,7 +133,7 @@ function checklist(b: BodyInput): string[] {
     return p ? `- [x] ${box.text} (${p})` : `- [ ] ${box.text}`;
   });
   for (const k of (b.checks ?? []).filter((k) => k.code !== 0)) lines.push(`- [ ] \`${k.cmd}\` failed: ${k.out.split("\n").find(Boolean) ?? `exit ${k.code}`}`);
-  for (const c of b.claims.filter((c) => c.proof !== "test" && !b.shots?.[c.id])) lines.push(`- [ ] "${c.short ?? c.text}" has no screenshot. Play its video in the awb UI.`);
+  for (const c of b.claims.filter((c) => c.proof !== "test" && !b.shots?.[c.id] && !b.states?.[c.id])) lines.push(`- [ ] "${c.short ?? c.text}" has no screenshot. Play its video in the awb UI.`);
   return lines;
 }
 
@@ -131,6 +148,18 @@ function shotTable(shots: Record<string, Shot>): string {
 ${rows.map(([id, s]) => `| ${img(s.base, `${id} before`)} | ${img(s.head, `${id} after`)} |`).join("\n")}
 
 `;
+}
+
+function stateTable(claims: Claim[], states: Record<string, StateShot[]>): string {
+  const parts = claims.filter((c) => states[c.id]?.length).map((c) => {
+    const list = states[c.id];
+    return `**${c.id}: ${cell(c.short ?? c.text)}**
+
+| ${list.map((s) => cell(s.state)).join(" | ")} |
+| ${list.map(() => "---").join(" | ")} |
+| ${list.map((s) => `![${cell(s.state)}](${s.path})`).join(" | ")} |`;
+  });
+  return parts.length ? `## States\n\n${parts.join("\n\n")}\n\n` : "";
 }
 
 export function prBody(b: BodyInput): string {
@@ -190,7 +219,7 @@ ${gaps.join("\n") || "- No known gaps."}
 
 ${testPlan(b)}
 
-${shotTable(b.shots ?? {})}${notes.length ? `## Reviewer notes\n\n${notes.join("\n")}\n\n` : ""}## Checklist
+${shotTable(b.shots ?? {})}${stateTable(b.claims, b.states ?? {})}${notes.length ? `## Reviewer notes\n\n${notes.join("\n")}\n\n` : ""}## Checklist
 
 ${checklist(b).join("\n")}
 
@@ -352,11 +381,12 @@ export async function ship(task: Task, worktree: string, runMdText: string, log:
   const badCheck = checks.find((c) => c.code !== 0);
   if (badCheck) throw new ShipRefused(`the repo check \`${badCheck.cmd}\` failed`, `${badCheck.out.trim()}\n\n${table}`);
   const title = ticket && !task.title.includes(ticket) ? `${ticket} ${task.title}` : task.title;
-  const body = (shotUrls: Record<string, Shot>, number: number | null = null) =>
+  const states = stateShots(join(folder, "proof", "screens"), task.claims);
+  const body = (shotUrls: Record<string, Shot>, number: number | null = null, stateUrls: Record<string, StateShot[]> = {}) =>
     prBody({
       title, ticket, context: task.context, description: task.description, output, changes, claims: task.claims, gate, runs,
       gaps: task.gaps, notes: task.notes, repo,
-      shots: shotUrls, checks, baseRan: existsSync(join(folder, "proof", "base-report.json")) || existsSync(join(folder, "proof", "base-junit.xml")), tradeoffs, owners,
+      shots: shotUrls, states: stateUrls, checks, baseRan: existsSync(join(folder, "proof", "base-report.json")) || existsSync(join(folder, "proof", "base-junit.xml")), tradeoffs, owners,
       stack: stackTasks.map((t) => ({ title: t.title, pr: t.id === task.id ? number : t.pr_number, current: t.id === task.id })),
     });
 
@@ -381,21 +411,22 @@ export async function ship(task: Task, worktree: string, runMdText: string, log:
     log(`draft PR: ${pr!.url}`);
   } else log(`draft PR exists: ${pr.url}`);
 
-  const shotUrls = await uploadScreenshots(worktree, shots, pr!.number, log);
+  const up = await uploadScreenshots(worktree, shots, states, pr!.number, log);
   const bodyFile = join(folder, "proof", "pr-body.md");
-  const finalBody = body(shotUrls, pr!.number);
+  const finalBody = body(up.shots, pr!.number, up.states);
   writeFileSync(bodyFile, finalBody);
   await gh(worktree, "pr", "edit", String(pr!.number), "--body-file", bodyFile);
   return { url: pr!.url, number: pr!.number, gate, table, body: finalBody };
 }
 
-async function uploadScreenshots(worktree: string, shots: Record<string, Shot>, pr: number, log: (l: string) => void): Promise<Record<string, Shot>> {
+async function uploadScreenshots(worktree: string, shots: Record<string, Shot>, states: Record<string, StateShot[]>, pr: number, log: (l: string) => void): Promise<{ shots: Record<string, Shot>; states: Record<string, StateShot[]> }> {
   const wanted = Object.entries(shots).flatMap(([id, s]) => [
     ...(s.base ? [{ id, kind: "base" as const, path: s.base }] : []),
     ...(s.head ? [{ id, kind: "head" as const, path: s.head }] : []),
   ]).filter((s) => existsSync(s.path));
-  if (!wanted.length) return shots;
-  const files = wanted.map((s) => ({ path: s.path, name: `${s.id}-${s.kind}.png` }));
+  const stateFiles = Object.values(states).flat().map((s) => ({ path: s.path, name: `states/${basename(s.path)}` }));
+  if (!wanted.length && !stateFiles.length) return { shots, states };
+  const files = [...wanted.map((s) => ({ path: s.path, name: `${s.id}-${s.kind}.png` })), ...stateFiles];
   const sha = screenshotsCommit(worktree, files, `awb proof screenshots for PR #${pr}`);
   const ref = `refs/heads/awb-shots-${pr}`;
   log(`push: ${files.length} screenshots to ${ref}`);
@@ -405,5 +436,6 @@ async function uploadScreenshots(worktree: string, shots: Record<string, Shot>, 
   const url = (name: string) => `https://raw.githubusercontent.com/${repo}/${sha}/${name}`;
   const out: Record<string, Shot> = { ...shots };
   for (const s of wanted) out[s.id] = { ...out[s.id], [s.kind]: url(`${s.id}-${s.kind}.png`) };
-  return out;
+  const stateUrls = Object.fromEntries(Object.entries(states).map(([id, list]) => [id, list.map((s) => ({ state: s.state, path: url(`states/${basename(s.path)}`) }))]));
+  return { shots: out, states: stateUrls };
 }

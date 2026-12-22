@@ -37,9 +37,8 @@ Follow the style of the existing tests next to the code under test.
 ## browser proof
 
 Jest cannot make a screenshot. A claim about a screen needs a browser test.
-Copy `fender.browser.run.md` over `fender.run.md` for that task: it adds a Storybook `## start` block and keeps the `## test` block.
-Open the story of the screen at `/iframe.html?id=<story id>`. Read the story id from the `title` and the story name in the `*.stories.tsx` file.
-To reach a screen, open its story. If a claim needs a flow, open one story, then click through it in the test.
+Copy `fender.browser.run.md` over `fender.run.md` for that task: it adds a `## start` section with the URL of the running local app and keeps the `## test` block.
+`fender.browser.run.md` tells how to reach each screen.
 
 ## stack
 http: fender http://localhost:8080/

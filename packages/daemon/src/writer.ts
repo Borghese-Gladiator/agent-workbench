@@ -89,6 +89,8 @@ export function writerPrompt(claims: Claim[], url: string, ready: string, seed?:
     ...(insert ? [insertRule(insert)] : []),
     "Save each test as proof-tests/<claim id in lower case>.spec.ts, for example proof-tests/c1.spec.ts.",
     "Start each test title with its claim id, for example 'C1: ...'.",
+    "Write one end-to-end test for each browser claim: it uses the feature through the UI, as a user does, from the first screen to the result.",
+    "In that test, save one screenshot for each state that the change touches (for example empty, with data, error) as proof/screens/<claim id>-<state>.png, for example proof/screens/C1-empty.png. Use lower case and dashes in the state name.",
     "When a click on a radio or a checkbox fails, click the text of its label.",
     "Test what a user sees. Do not change a test to make it pass: if the page does not do what the claim says, the test must fail.",
     "The gate reads the video and trace only from the `page` fixture. Every test must use the `page` fixture for its first session. Open more sessions with browser.newContext().",
