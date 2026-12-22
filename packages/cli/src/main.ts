@@ -202,7 +202,7 @@ async function scheduleCmd(args: string[]): Promise<number> {
         if (!s.jobs.length && !s.error) console.log(`no jobs; add them to ${s.file}`);
         for (const j of s.jobs) {
           const last = j.last ? `${j.last.state} ${j.last.started_at.slice(0, 16).replace("T", " ")} ${j.last.end ?? ""}` : "never ran";
-          console.log(`${j.name.padEnd(20)} ${j.at} ${j.running ? "RUNNING" : "idle   "} next ${j.next?.slice(0, 16).replace("T", " ") ?? "none"}  last: ${last}`);
+          console.log(`${j.name.padEnd(20)} ${j.at} days ${(j.days.join(",") || "none").padEnd(9)} ${j.running ? "RUNNING" : "idle   "} next ${j.next?.slice(0, 16).replace("T", " ") ?? "none"}  last: ${last}`);
         }
       });
       return s.error ? 1 : 0;

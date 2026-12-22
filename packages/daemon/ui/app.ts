@@ -11,6 +11,7 @@ import { TaskView } from "./task.ts";
 import { Verification } from "./verification.ts";
 import { Logs } from "./logs.ts";
 import { Schedule } from "./schedule.ts";
+import { Dreaming } from "./dreaming.ts";
 import { Usage } from "./usage.ts";
 import { Settings, applyPrefs } from "./settings.ts";
 
@@ -24,6 +25,7 @@ const NAV: [string, string, string, string, string][] = [
   ["reviews", "#/reviews", "Reviews", "M6 3v12M18 9a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM6 21a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM18 9a9 9 0 0 1-9 9", ""],
   ["code-reviews", "#/code-reviews", "Code reviews", "M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M9 15l2 2 4-4", ""],
   ["schedule", "#/schedule", "Schedule", "M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zM12 6v6l4 2", ""],
+  ["dreaming", "#/dreaming", "Dreaming", "M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z", ""],
   ["verification", "#/verification", "Verification", "M22 11.08V12a10 10 0 1 1-5.93-9.14M22 4 12 14.01l-3-3", "Observability"],
   ["logs", "#/logs", "Logs", "M4 6h16M4 12h16M4 18h10", ""],
   ["usage", "#/usage", "Usage", "M18 20V10M12 20V4M6 20v-6", ""],
@@ -98,6 +100,7 @@ function App() {
     : view === "reviews" ? html`<${Prs} d=${data} />`
     : view === "code-reviews" ? html`<${CodeReviews} id=${id} />`
     : view === "schedule" ? html`<${Schedule} />`
+    : view === "dreaming" ? html`<${Dreaming} />`
     : view === "verification" ? html`<${Verification} d=${data} />`
     : view === "logs" ? html`<${Logs} key=${id} task=${id ?? ""} />`
     : view === "usage" ? html`<${Usage} d=${data} />`

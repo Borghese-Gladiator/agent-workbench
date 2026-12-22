@@ -114,7 +114,27 @@ stacks.endAttempt(tg);
 stacks.fail(top.id, "T1/C1: not passed");
 
 migrateJobs(store.db);
-writeFileSync(join(home, "schedule.json"), JSON.stringify([{ name: "standup", at: "09:00", days: [], prompt: "/awb:standup", cwd: repo }]));
+writeFileSync(
+  join(home, "schedule.json"),
+  JSON.stringify([
+    { name: "standup", at: "09:00", days: [], prompt: "/awb:standup", cwd: repo },
+    { name: "dreaming", at: "09:00", days: [], prompt: "built-in", cwd: repo },
+  ]),
+);
+const dreamOut = join(tmpdir(), "awb-seed-dreaming.json");
+const memory = join(home, "repos", "seed-repo.md");
+writeFileSync(
+  dreamOut,
+  JSON.stringify({
+    sessions: 3,
+    changes: [{ path: memory, before: "# seed-repo rules\n", after: "# seed-repo rules\n\n- To update a branch, run git merge. Do not rebase.\n", why: "The user wrote: do not rebase, use git merge." }],
+    proposals: [{ skill: "worktrees", text: "Add a step: run git merge main.", why: "The user asked for it two times." }],
+    skipped: [],
+  }),
+);
+store.db
+  .prepare("INSERT INTO job_runs (id, job, day, state, started_at, ended_at, end, output) VALUES (?, 'dreaming', '2026-01-09', 'done', ?, ?, 'done', ?)")
+  .run("seed-dreaming-run", "2026-01-09T09:00:00.000Z", "2026-01-09T09:04:00.000Z", dreamOut);
 const out = join(tmpdir(), "awb-seed-standup.md");
 writeFileSync(out, "Seed standup output\n");
 store.db

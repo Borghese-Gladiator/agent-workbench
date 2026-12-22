@@ -7,6 +7,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { run } from "./process.ts";
 import { notify } from "./notify.ts";
 import type { Log } from "./log.ts";
+import { claudeDir, dream, withDreaming } from "./dreaming.ts";
 
 const AWB = fileURLToPath(new URL("../../cli/bin/awb", import.meta.url));
 
@@ -77,7 +78,7 @@ export class ScheduleError extends Error {
   }
 }
 
-export function createScheduler(home: string, db: DatabaseSync, log: Log, exec: Exec = run) {
+export function createScheduler(home: string, db: DatabaseSync, log: Log, exec: Exec = run, claude = claudeDir()) {
   const file = join(home, "schedule.json");
   const running = new Set<string>();
   const insert = db.prepare("INSERT INTO job_runs (id, job, day, state, started_at) VALUES (?, ?, ?, 'running', ?)");
@@ -86,12 +87,13 @@ export function createScheduler(home: string, db: DatabaseSync, log: Log, exec: 
   const recent = db.prepare("SELECT * FROM job_runs ORDER BY started_at DESC, rowid DESC LIMIT ?");
   const lastOf = db.prepare("SELECT * FROM job_runs WHERE job = ? ORDER BY started_at DESC, rowid DESC LIMIT 1");
   const byId = db.prepare("SELECT * FROM job_runs WHERE id = ?");
+  const dreams = db.prepare("SELECT * FROM job_runs WHERE job = 'dreaming' ORDER BY started_at DESC, rowid DESC LIMIT ?");
   const stopAll = db.prepare("UPDATE job_runs SET state = 'stopped', ended_at = ?, end = 'daemon restart' WHERE state = 'running'");
 
   function read(): { jobs: Job[]; error: string | null } {
     if (!existsSync(file)) return { jobs: [], error: null };
     try {
-      return { jobs: parseJobs(readFileSync(file, "utf8")), error: null };
+      return { jobs: withDreaming(parseJobs(readFileSync(file, "utf8"))), error: null };
     } catch (err) {
       return { jobs: [], error: (err as Error).message };
     }
@@ -104,6 +106,7 @@ export function createScheduler(home: string, db: DatabaseSync, log: Log, exec: 
     mkdirSync(join(home, "schedule", job.name), { recursive: true });
     insert.run(id, job.name, day, now.toISOString());
     log("info", "schedule", "job.start", { job: job.name, run: id });
+    if (job.name === "dreaming") return runDreaming(job, id, day, now);
     const args = ["-p", "--permission-mode", "acceptEdits", "--allowedTools", ...(job.allowedTools ?? ["Read", "Glob", "Grep", "Bash"])];
     const timeoutMin = job.timeoutMin ?? 30;
     const r = await exec(AWB, args, job.cwd, job.prompt, timeoutMin * 60_000);
@@ -112,6 +115,22 @@ export function createScheduler(home: string, db: DatabaseSync, log: Log, exec: 
     const end = r.timedOut ? `timeout after ${timeoutMin} min` : ok ? "done" : `exit ${r.code}`;
     finish.run(ok ? "done" : "failed", new Date().toISOString(), end, out, id);
     log(ok ? "info" : "warn", "schedule", "job.end", { job: job.name, run: id, end, output: out });
+    notify(`awb: ${job.name} ${end}`, out, process.env, log);
+  }
+
+  async function runDreaming(job: Job, id: string, day: string, now: Date) {
+    const out = join(home, "schedule", job.name, `${day}.json`);
+    const timeoutMin = job.timeoutMin ?? 30;
+    let end = "done";
+    try {
+      const result = await dream({ home, cwd: job.cwd, exec, agent: AWB, now, claude, timeoutMs: timeoutMin * 60_000 });
+      writeFileSync(out, JSON.stringify(result, null, 2));
+    } catch (err) {
+      end = (err as Error).message.split("\n")[0].slice(0, 200);
+      writeFileSync(out, JSON.stringify({ error: (err as Error).message }, null, 2));
+    }
+    finish.run(end === "done" ? "done" : "failed", new Date().toISOString(), end, out, id);
+    log(end === "done" ? "info" : "warn", "schedule", "job.end", { job: job.name, run: id, end, output: out });
     notify(`awb: ${job.name} ${end}`, out, process.env, log);
   }
 
@@ -154,6 +173,15 @@ export function createScheduler(home: string, db: DatabaseSync, log: Log, exec: 
     runs(limit = 20) {
       return recent.all(limit) as JobRun[];
     },
+    dreaming(limit = 20) {
+      return (dreams.all(limit) as JobRun[]).map((r) => {
+        let result: unknown = null;
+        try {
+          result = r.output && existsSync(r.output) ? JSON.parse(readFileSync(r.output, "utf8")) : null;
+        } catch {}
+        return { ...r, result };
+      });
+    },
     output(id: string): string | null {
       const r = byId.get(id) as JobRun | undefined;
       return r?.output && existsSync(r.output) ? readFileSync(r.output, "utf8") : null;
@@ -171,6 +199,7 @@ export function scheduleRoutes(s: Scheduler) {
     };
     try {
       if (req.method === "GET" && url.pathname === "/api/schedule") return send(200, s.status()), true;
+      if (req.method === "GET" && url.pathname === "/api/dreaming") return send(200, s.dreaming()), true;
       if (req.method === "GET" && url.pathname === "/api/schedule/runs") return send(200, s.runs(Number(url.searchParams.get("limit") || 20))), true;
       const out = url.pathname.match(/^\/api\/schedule\/runs\/([\w-]+)\/output$/);
       if (req.method === "GET" && out) {
