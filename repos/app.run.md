@@ -27,3 +27,15 @@ http: tilt http://localhost:10350/
 fix: s2a-login, then make up in app
 containers: docker compose -p services ps -a --format json
 fix: make up in app
+
+## insert
+```sh
+direnv exec . env PYTHONPATH=src python manage.py shell
+```
+
+The test sends a Python script on stdin. The script uses the Django models to insert the rows.
+
+## logs
+```sh
+docker compose -p services logs --no-color --timestamps --since {since}
+```
