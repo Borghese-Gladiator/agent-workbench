@@ -220,8 +220,8 @@ export async function prove(task: Task, worktree: string, runMdText: string, dep
   if (testCmd) writer = await writeMissing(testClaims, tests, proof, deps.log, (c) => eachClaim(c, (one) => runTestWriter(folder, worktree, one, testCmd, deps)));
 
   if (seed && !deps.seedDir) throw new Error("run.md has a '## seed' section, but no seed folder is set");
-  const seedPath = seed ? seedCopy(await seedCache(seed, worktree, deps.seedDir!, proof, deps.log)) : undefined;
-  const app = runMd ? await startApp(runMd, worktree, deps.log, seedPath) : null;
+  const cache = seed ? await seedCache(seed, worktree, deps.seedDir!, proof, deps.log) : undefined;
+  let app = runMd ? await startApp(runMd, worktree, deps.log, cache && seedCopy(cache)) : null;
   try {
     if (runMd && app) {
       writeFileSync(join(folder, "claims.md"), claimsMarkdown({ title: task.title, claims: browserClaims }, app.url));
@@ -232,7 +232,13 @@ export async function prove(task: Task, worktree: string, runMdText: string, dep
           `import { test } from "@playwright/test";\ntest("seed", async ({ page }) => {\n  await page.goto(${JSON.stringify(runMd.ready)});\n});\n`,
         );
       }
-      writer = (await writeMissing(browserClaims, tests, proof, deps.log, (c) => eachClaim(c, (one) => runWriter(folder, one, app.url, runMd.ready, deps, seed?.about)))) ?? writer;
+      const wrote = await writeMissing(browserClaims, tests, proof, deps.log, (c) => eachClaim(c, (one) => runWriter(folder, one, app!.url, runMd.ready, deps, seed?.about)));
+      writer = wrote ?? writer;
+      if (wrote && cache) {
+        app.stop();
+        app = await startApp(runMd, worktree, deps.log, seedCopy(cache));
+        writeFileSync(join(folder, "playwright.config.ts"), proofConfig(app.url));
+      }
     }
 
     writeFileSync(join(proof, "test-hash.txt"), testHash(tests) + "\n");
