@@ -99,6 +99,7 @@ function ClaimRow({ c, r, t, reload }: { c: Json; r?: Json; t: Json; reload: () 
   const [err, setErr] = useState("");
   const error = typeof r?.error === "string" ? r.error : r?.error?.message;
   const reasonText = [...(r?.reasons ?? []), ...(error ? [error] : [])].join(", ").replace(/\u001b\[[0-9;]*m/g, "");
+  const proof = c.carried ? null : t.proofs?.find((p: Json) => p.id === c.id);
   const videos: string[] = r?.videos ?? [];
   const traces: string[] = r?.traces ?? [];
   const rewrite = async () => {
@@ -134,6 +135,10 @@ function ClaimRow({ c, r, t, reload }: { c: Json; r?: Json; t: Json; reload: () 
           ${err ? html`<p class="FAIL" role="alert">${err}</p>` : null}`
         : null}
       ${hasTest === null ? null : html`<p class=${hasTest ? "muted" : "FAIL"}>${hasTest ? "Test file written." : "No test file."}</p>`}
+      ${proof
+        ? html`<h4>Script</h4><pre class="wrap" aria-label=${"Script of " + c.id}>${proof.script || "no script saved"}</pre>
+          <h4>Output</h4><pre class="wrap" aria-label=${"Output of " + c.id}>${"$ " + proof.cmd + "\n" + (proof.out || "(no output)").replace(/\u001b\[[0-9;]*m/g, "")}</pre>`
+        : null}
       ${failed ? html`<p>Reason: <span class="FAIL">${reasonText || "no reason saved"}</span></p>` : null}
       ${failed && error ? html`<pre class="wrap" aria-label=${"Test output of " + c.id}>${error.replace(/\u001b\[[0-9;]*m/g, "")}</pre>` : null}
       ${failed && c.proof === "test" && t.test_log ? html`<details><summary>Test log</summary><pre class="wrap">${t.test_log.replace(/\u001b\[[0-9;]*m/g, "")}</pre></details>` : null}
@@ -145,6 +150,19 @@ function ClaimRow({ c, r, t, reload }: { c: Json; r?: Json; t: Json; reload: () 
       ${videos.length || traces.length ? null : html`<p class="muted">No video or trace for this claim.</p>`}
       ${out === null ? null : html`<pre class="wrap" aria-label="Rewrite output">${out}</pre>`}
     </div></details>`;
+}
+
+function CopyProof({ md }: { md: string }) {
+  const [msg, setMsg] = useState("");
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(md);
+      setMsg("Copied.");
+    } catch (err) {
+      setMsg("Copy failed: " + (err as Error).message);
+    }
+  };
+  return html`<button onClick=${copy}>Copy proof</button>${msg ? html` <span class="muted" role="status">${msg}</span>` : null}`;
 }
 
 function Gates({ t }: { t: Json }) {
@@ -254,6 +272,7 @@ export function TaskView({ d, id, tab }: { d: Data; id: string; tab: string }) {
         : html`<p class="muted">${r.state === "running" ? "The review is running." : "No review notes."}</p>`}
     </section>`)}` : null}
     <h2>Claims</h2>
+    ${t.proof_md ? html`<div class="toolbar"><${CopyProof} md=${t.proof_md} /></div>` : null}
     ${claimRows.map((c: Json) => html`<${ClaimRow} key=${c.id} c=${c} r=${rows.find((x) => x.id === c.id)} t=${t} reload=${load} />`)}
     <details><summary>Proof tests (${t.specs.length})</summary>
       ${t.specs.map((s: Json) => html`<h3 class="mono">${s.name}</h3><pre>${s.text}</pre>`)}</details>

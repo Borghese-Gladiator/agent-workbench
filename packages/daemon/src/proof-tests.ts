@@ -38,6 +38,33 @@ const specsText = (dir: string) =>
 
 const specHasClaim = (text: string, id: string) => new RegExp(`['"\`]${id}\\b`).test(text);
 
+export type ClaimProof = { id: string; text: string; script: string; cmd: string; out: string };
+
+export function claimScript(dir: string, c: Claim): string {
+  if (!existsSync(dir)) return "";
+  return readdirSync(dir)
+    .sort()
+    .filter((f) => (c.proof === "test" ? testFileClaim(f) === c.id : SPEC.test(f) && f !== "seed.spec.ts" && specHasClaim(readFileSync(join(dir, f), "utf8"), c.id)))
+    .map((f) => readFileSync(join(dir, f), "utf8").trimEnd())
+    .join("\n\n");
+}
+
+export function readClaimProofs(folder: string, claims: Claim[]): ClaimProof[] {
+  return claims.flatMap((c) => {
+    const f = join(folder, "proof", "claims", `${c.id}.json`);
+    return existsSync(f) ? [{ id: c.id, text: c.text, ...(JSON.parse(readFileSync(f, "utf8")) as Omit<ClaimProof, "id" | "text">) }] : [];
+  });
+}
+
+export function fence(body: string, lang = ""): string {
+  const n = Math.max(3, ...[...body.matchAll(/`+/g)].map((m) => m[0].length + 1));
+  const f = "`".repeat(n);
+  return `${f}${lang}\n${body.trimEnd()}\n${f}`;
+}
+
+export const proofMarkdown = (proofs: ClaimProof[]): string =>
+  proofs.map((p) => `### ${p.id}: ${p.text}\n\n${fence(p.script || "(no script)")}\n\n${fence(`$ ${p.cmd}\n${p.out || "(no output)"}`, "sh")}`).join("\n\n") + "\n";
+
 export function claimsWithoutTest(claims: Claim[], dir: string): Claim[] {
   const specs = specsText(dir);
   const tested = new Set(repoTests(dir).map(testFileClaim));

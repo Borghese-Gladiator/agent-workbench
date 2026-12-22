@@ -7,7 +7,7 @@ import { parseRunMd, parseSeed, parseTest, fillTest, type RunMd, type Seed } fro
 import type { Task } from "./stacks.ts";
 import { PLAYWRIGHT, git, run, startApp } from "./process.ts";
 import { seedCache, seedCopy } from "./seed.ts";
-import { PROOF_DIR, claimHash, removeTests, repoTests, testFileClaim, testHash } from "./proof-tests.ts";
+import { PROOF_DIR, claimHash, claimScript, removeTests, repoTests, testFileClaim, testHash } from "./proof-tests.ts";
 import { runTestWriter, runWriter, writeMissing, eachClaim, type ProveDeps, type WriterEnd } from "./writer.ts";
 
 export { run, killChildren } from "./process.ts";
@@ -41,7 +41,7 @@ export default defineConfig({
 `;
 }
 
-async function runRepoTests(folder: string, worktree: string, testCmd: string, log: (l: string) => void, from = folder, name = "junit", signal?: AbortSignal, filesOverride?: string[]) {
+async function runRepoTests(folder: string, worktree: string, testCmd: string, log: (l: string) => void, from = folder, name = "junit", signal?: AbortSignal, filesOverride?: string[]): Promise<{ cmd: string; out: string }> {
   const files = filesOverride ?? repoTests(join(from, "proof-tests"));
   const work = join(worktree, PROOF_DIR);
   rmSync(work, { recursive: true, force: true });
@@ -52,6 +52,7 @@ async function runRepoTests(folder: string, worktree: string, testCmd: string, l
     log(`proof run${name === "base-junit" ? " on the base commit" : ""}: ${cmd}`);
     const r = await run("sh", ["-c", `export PYTHONDONTWRITEBYTECODE=1\n${cmd}`], worktree, "", 0, signal);
     writeFileSync(join(folder, "proof", `${name.replace(/junit$/, "test")}.log`), r.out);
+    return { cmd, out: r.out };
   } finally {
     rmSync(work, { recursive: true, force: true });
   }
@@ -264,17 +265,28 @@ export async function prove(task: Task, worktree: string, runMdText: string, dep
     }
 
     writeFileSync(join(proof, "test-hash.txt"), testHash(tests) + "\n");
+    const runs: { browser?: { cmd: string; out: string }; test?: { cmd: string; out: string } } = {};
     if (app) {
       deps.log("proof run: playwright test");
       const specFiles = only.length ? readdirSync(tests).filter((f) => only.includes(f.match(/^(c\d+)\.spec\./i)?.[1]?.toUpperCase() ?? "")) : [];
       const pw = await run(process.execPath, [PLAYWRIGHT, "test", "--config", "playwright.config.ts", ...specFiles], folder, "", 0, deps.signal);
       writeFileSync(join(proof, "run.log"), pw.out);
+      runs.browser = { cmd: ["npx playwright test --config playwright.config.ts", ...specFiles].join(" "), out: pw.out };
     }
     if (testClaims.length && testCmd) {
       const files = only.length ? repoTests(tests).filter((f) => only.includes(testFileClaim(f) ?? "")) : undefined;
-      await runRepoTests(folder, worktree, testCmd, deps.log, folder, "junit", deps.signal, files);
+      runs.test = await runRepoTests(folder, worktree, testCmd, deps.log, folder, "junit", deps.signal, files);
       const passed = testClaims.filter((c) => gateFromDisk([c], folder, worktree).rows[0]?.status === "PASS");
       if (passed.length) await runBaseTests(task, folder, worktree, testCmd, deps.log, passed, deps.signal);
+    }
+    mkdirSync(join(proof, "claims"), { recursive: true });
+    for (const c of claims) {
+      const r = c.proof === "test" ? runs.test : runs.browser;
+      if (r) writeFileSync(join(proof, "claims", `${c.id}.json`), JSON.stringify({ script: claimScript(tests, c), ...r }));
+    }
+    for (const c of task.claims.filter((c) => !claims.includes(c))) {
+      const f = join(keptDir, "claims", `${c.id}.json`);
+      if (existsSync(f)) copyFileSync(f, join(proof, "claims", `${c.id}.json`));
     }
     if (carried.length && testCmd) {
       writeFileSync(join(proof, "carried.json"), JSON.stringify(carried));
