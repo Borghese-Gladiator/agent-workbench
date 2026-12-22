@@ -1,6 +1,6 @@
 export type Claim = { id: string; text: string; short?: string; proof?: "test"; screenshot?: true };
 
-export type ReportResult = { status: string; attachments: { name: string; path?: string }[]; error?: string };
+export type ReportResult = { status: string; startTime?: string; attachments: { name: string; path?: string }[]; error?: string };
 export type ReportSpec = { title: string; tests: { status?: string; annotations?: { type: string }[]; results: ReportResult[] }[] };
 export type ReportSuite = { specs?: ReportSpec[]; suites?: ReportSuite[] };
 export type Report = { suites: ReportSuite[] };
@@ -20,6 +20,8 @@ export type GateInput = {
   baseReports?: Record<string, Report>;
   carried?: Carried[];
   screenshotOf?: (id: string) => string | null;
+  stackError?: string;
+  logProblemOf?: (id: string) => string | null;
 };
 
 export type Carried = { label: string; claims: Claim[]; report: Report };
@@ -60,6 +62,7 @@ export function runGate(input: GateInput): GateResult {
     const tests = mine.flatMap((s) => s.tests);
     const results = tests.flatMap((t) => t.results);
     const reasons: string[] = [];
+    if (input.stackError) return { id, tests: 0, status: "FAIL", reasons: [input.stackError, ...global], videos: [], traces: [] };
     if (mine.length === 0 && c.proof !== "test" && input.startError) reasons.push(`Playwright did not start: ${input.startError}`);
     else if (mine.length === 0) reasons.push(input.writerEnd ? `no test (test writer: ${input.writerEnd})` : "no test");
     if (c.screenshot && !shot) reasons.push("no dark screenshot at 1440px");
@@ -76,6 +79,8 @@ export function runGate(input: GateInput): GateResult {
     const videos = files("video");
     const traces = files("trace");
     if (c.proof !== "test" && results.some((_, i) => !videos[i] || !traces[i])) reasons.push("no video or trace");
+    const logProblem = id === c.id ? input.logProblemOf?.(c.id) : null;
+    if (logProblem) reasons.push(logProblem);
     reasons.push(...global);
     const error = results.find((r) => r.status !== "passed" && r.error)?.error;
     const baseErrors = onBase.flatMap((t) => t.results.map((r) => r.error));

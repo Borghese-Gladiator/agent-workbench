@@ -32,6 +32,20 @@ export function parseChecks(text: string): string[] {
   return block ? block.split("\n").map((l) => l.trim()).filter((l) => l && !l.startsWith("#")) : [];
 }
 
+export const parseInsert = (text: string) => sectionCommand(text, "insert");
+
+export function parseLogs(text: string): string | null {
+  const cmd = sectionCommand(text, "logs");
+  if (cmd && !cmd.includes("{since}")) throw new Error("run.md '## logs' must use {since}");
+  return cmd;
+}
+
+export function logProblem(text: string): string | null {
+  if (/Traceback/.test(text)) return "Traceback in the container logs";
+  if (/ ERROR /.test(text)) return "ERROR in the container logs";
+  return null;
+}
+
 export function parseTest(text: string): string {
   const cmd = sectionCommand(text, "test");
   if (!cmd) throw new Error("run.md has no '## test' section with a ```sh block");

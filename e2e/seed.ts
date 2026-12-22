@@ -43,6 +43,8 @@ const proof = join(home, "tasks", done.id, "proof");
 mkdirSync(proof, { recursive: true });
 writeFileSync(join(proof, "v1.webm"), "webm");
 writeFileSync(join(proof, "t1.zip"), "zip");
+mkdirSync(join(proof, "logs"));
+writeFileSync(join(proof, "logs", "C1.log"), "app-1  | INFO GET /seed/hello 200 seed-container-log\n");
 stacks.saveGate(ok, {
   pass: true,
   head: "a".repeat(40),

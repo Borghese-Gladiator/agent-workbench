@@ -3,7 +3,8 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync, realpathSync, rmSync
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { runGate, claimTable, claimSpecs, junitReport, type Carried, type Claim, type GateResult, type Report, type ReportSpec, type ReportSuite } from "./gate.ts";
-import { parseRunMd, parseSeed, parseTest, fillTest, type RunMd, type Seed } from "./run-md.ts";
+import { parseRunMd, parseSeed, parseTest, fillTest, parseInsert, parseLogs, logProblem, quote, type RunMd, type Seed } from "./run-md.ts";
+import { stackChecks, stackFailure } from "./stack.ts";
 import type { Task } from "./stacks.ts";
 import { PLAYWRIGHT, git, run, startApp } from "./process.ts";
 import { seedCache, seedCopy } from "./seed.ts";
@@ -180,6 +181,8 @@ export function gateFromDisk(claims: Claim[], folder: string, worktree: string):
     writerEnd: read("writer-end.txt") || undefined,
     baseReport: read("base-junit.xml") ? junitReport(read("base-junit.xml")) : undefined,
     baseReports: baseReportsOf(folder, claims),
+    stackError: read("stack.txt") || undefined,
+    logProblemOf: (id) => logProblem(read(`logs/${id}.log`)),
     screenshotOf: (id) => (existsSync(join(proof, "screens", `${id}.png`)) ? join(proof, "screens", `${id}.png`) : null),
     carried: (read("carried.json") ? (JSON.parse(read("carried.json")) as CarriedTask[]) : []).map(
       (k): Carried => ({ label: k.label, claims: k.claims, report: read(`carried-${k.label}.xml`) ? junitReport(read(`carried-${k.label}.xml`)) : { suites: [] } }),
@@ -213,11 +216,23 @@ export async function prove(task: Task, worktree: string, runMdText: string, dep
   const head = git(worktree, "rev-parse", "HEAD");
   writeFileSync(join(proof, "sha.txt"), head + "\n");
 
+  const stackError = stackFailure(await stackChecks(runMdText));
+  if (stackError) {
+    deps.log(stackError);
+    writeFileSync(join(proof, "stack.txt"), stackError + "\n");
+    writeFileSync(join(proof, "test-hash.txt"), testHash(tests) + "\n");
+    const gate = gateFromDisk(task.claims, folder, worktree);
+    writeFileSync(join(proof, "gate.json"), JSON.stringify(gate, null, 2));
+    return { gate, table: claimTable(gate), folder, writer: null };
+  }
+  const insert = parseInsert(runMdText) ?? undefined;
+  const logsCmd = parseLogs(runMdText);
+
   const removed = removeTests(rewrite, tests);
   if (removed.length) deps.log(`removed for a rewrite: ${removed.join(", ")}`);
 
   let writer: WriterEnd | null = null;
-  if (testCmd) writer = await writeMissing(testClaims, tests, proof, deps.log, (c) => eachClaim(c, (one) => runTestWriter(folder, worktree, one, testCmd, deps)));
+  if (testCmd) writer = await writeMissing(testClaims, tests, proof, deps.log, (c) => eachClaim(c, (one) => runTestWriter(folder, worktree, one, testCmd, deps, insert)));
 
   if (seed && !deps.seedDir) throw new Error("run.md has a '## seed' section, but no seed folder is set");
   const seedPath = seed ? seedCopy(await seedCache(seed, worktree, deps.seedDir!, proof, deps.log)) : undefined;
@@ -232,15 +247,17 @@ export async function prove(task: Task, worktree: string, runMdText: string, dep
           `import { test } from "@playwright/test";\ntest("seed", async ({ page }) => {\n  await page.goto(${JSON.stringify(runMd.ready)});\n});\n`,
         );
       }
-      writer = (await writeMissing(browserClaims, tests, proof, deps.log, (c) => eachClaim(c, (one) => runWriter(folder, one, app.url, runMd.ready, deps, seed?.about)))) ?? writer;
+      writer = (await writeMissing(browserClaims, tests, proof, deps.log, (c) => eachClaim(c, (one) => runWriter(folder, one, app.url, runMd.ready, deps, seed?.about, insert)))) ?? writer;
     }
 
     writeFileSync(join(proof, "test-hash.txt"), testHash(tests) + "\n");
+    const browserStart = new Date().toISOString();
     if (app) {
       deps.log("proof run: playwright test");
       const pw = await run(process.execPath, [PLAYWRIGHT, "test", "--config", "playwright.config.ts"], folder, "", 0, deps.signal);
       writeFileSync(join(proof, "run.log"), pw.out);
     }
+    const testStart = new Date().toISOString();
     if (testClaims.length && testCmd) {
       await runRepoTests(folder, worktree, testCmd, deps.log, folder, "junit", deps.signal);
       const passed = testClaims.filter((c) => gateFromDisk([c], folder, worktree).rows[0]?.status === "PASS");
@@ -251,6 +268,17 @@ export async function prove(task: Task, worktree: string, runMdText: string, dep
       for (const k of carried) await runRepoTests(folder, worktree, testCmd, deps.log, k.folder, `carried-${k.label}`, deps.signal);
     }
     deps.signal?.throwIfAborted();
+
+    if (logsCmd) {
+      const report: Report | null = existsSync(join(proof, "report.json")) ? JSON.parse(readFileSync(join(proof, "report.json"), "utf8")) : null;
+      mkdirSync(join(proof, "logs"));
+      for (const c of task.claims) {
+        const starts = report ? claimSpecs(report, c.id).flatMap((s) => s.tests.flatMap((t) => t.results.map((r) => r.startTime))).filter((t): t is string => !!t).sort() : [];
+        const since = starts[0] ?? (c.proof === "test" ? testStart : browserStart);
+        const r = await run("sh", ["-c", logsCmd.replaceAll("{since}", quote(since))], worktree, "", 60_000, deps.signal);
+        writeFileSync(join(proof, "logs", `${c.id}.log`), r.out);
+      }
+    }
 
     if (app && runMd && existsSync(join(proof, "report.json"))) {
       const headReport: Report = JSON.parse(readFileSync(join(proof, "report.json"), "utf8"));
