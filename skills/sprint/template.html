@@ -97,7 +97,7 @@ details.fold ul{margin:0 0 16px;padding-left:20px}details.fold li{margin:4px 0}
 </div></header>
 
 <div class="band navband" style="padding-block:0"><div class="wrap"><nav class="nav scroll" aria-label="Sections">
-<a href="#last-week">Last week</a><a href="#this-week">This week</a><a href="#next-week">Next week</a><a href="#pool">Candidate pool</a><a href="#outside">Outside the cycle</a><a href="#hygiene">Ticket hygiene</a><a href="#method">How this was built</a>
+<a href="#last-week">Last week</a><a href="#this-week">This week</a><a href="#next-week">Next week</a><a href="#my-prs">My PRs this week</a><a href="#pool">Candidate pool</a><a href="#outside">Outside the cycle</a><a href="#hygiene">Ticket hygiene</a><a href="#method">How this was built</a>
 </nav></div></div>
 
 <section class="band" id="last-week"><div class="wrap">
@@ -110,6 +110,10 @@ details.fold ul{margin:0 0 16px;padding-left:20px}details.fold li{margin:4px 0}
 
 <section class="band" id="next-week" style="padding-top:0"><div class="wrap">
 <h2 id="nwh">Next week</h2><p class="intro" id="nwi"></p><div id="nw"></div>
+</div></section>
+
+<section class="band" id="my-prs" style="padding-top:0"><div class="wrap">
+<h2>My PRs this week</h2><p class="intro">Your GitHub PRs that changed since Monday, from the same search as the standup, with the review state of each.</p><div id="prs"></div>
 </div></section>
 
 <section class="band" id="pool" style="padding-top:0"><div class="wrap">
@@ -205,6 +209,9 @@ if(L){document.getElementById('lwh').textContent=`Last week: ${L.name}, ${L.date
  return `<details class="goal"${n===0?' open':''}><summary><span class="gn">${n+1}</span><span class="gt"><h3>${esc(g.name)}</h3><p>Loop at ${esc(L.cutoff)}: ${esc(g.verdict)}</p></span><span class="gs"><b>${c}/${ids.length}</b>closed now<span class="chev" aria-hidden="true">›</span></span></summary><div class="gbody"><div class="outcome"><p style="margin:0">${esc(g.goal)}</p></div><div class="scroll"><table class="stack"><thead><tr><th>Ticket</th><th>Title</th><th>Promised</th><th>At cutoff</th><th>Now</th><th>Change</th></tr></thead><tbody>${ids.map(id=>lrow(g,id)).join('')}</tbody></table></div></div></details>`}).join('')}
 else document.getElementById('last-week').hidden=true;
 document.getElementById('off').innerHTML=D.offCycle.length?table(D.offCycle,D.offCycleWhy):'<p class="empty">Nothing started outside the cycle.</p>';
+const MP=D.myPrs||{};
+document.getElementById('prs').innerHTML=['open','merged','closed'].map((k,n)=>{const l=MP[k]||[];
+ return `<details class="goal"${n===0?' open':''}><summary><span class="gn">${String.fromCharCode(65+n)}</span><span class="gt"><h3>${k[0].toUpperCase()+k.slice(1)}</h3></span><span class="gs"><b>${l.length}</b>${l.length===1?'PR':'PRs'}<span class="chev" aria-hidden="true">›</span></span></summary><div class="gbody">${l.length?`<div class="scroll"><table class="stack"><thead><tr><th>PR</th><th>Review</th></tr></thead><tbody>${l.map(p=>`<tr><td><a href="${esc(p.u)}">${esc(p.t)}</a>${p.draft?'<div><span class="flag q">Draft</span></div>':''}</td><td>${esc(p.r)}</td></tr>`).join('')}</tbody></table></div>`:'<p class="empty">No PRs.</p>'}</div></details>`}).join('');
 document.getElementById('hyg').innerHTML=D.hygiene.length?`<ul>${D.hygiene.map(h=>`<li>${esc(h)}</li>`).join('')}</ul>`:'<p class="empty">No problems found.</p>';
 document.getElementById('meth').innerHTML=`<ul>${D.method.map(m=>`<li>${esc(m)}</li>`).join('')}</ul>`;
 document.getElementById('foot').textContent=`Snapshot from Linear, ${D.meta.generated}. Source of the goal rules: ${D.meta.source}.`;
