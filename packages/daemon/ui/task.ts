@@ -165,6 +165,27 @@ function CopyProof({ md }: { md: string }) {
   return html`<button onClick=${copy}>Copy proof</button>${msg ? html` <span class="muted" role="status">${msg}</span>` : null}`;
 }
 
+function MergePr({ t, reload }: { t: Json; reload: () => void }) {
+  const [state, setState] = useState<Json | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  useEffect(() => void get("/api/tasks/" + t.id + "/merge").then(setState, (x) => setErr((x as Error).message)), [t.id]);
+  const merge = async () => {
+    setBusy(true);
+    try {
+      await post("/api/tasks/" + t.id + "/merge", {});
+      reload();
+    } catch (x) {
+      setErr((x as Error).message);
+    }
+    setBusy(false);
+  };
+  if (err) return html` <span class="FAIL" role="alert">Cannot merge: ${err}</span>`;
+  if (!state) return html` <span class="muted">Reading the merge state…</span>`;
+  if (!state.can) return html` <span class="FAIL" aria-label="Merge blocked">Cannot merge: ${state.reason}</span>`;
+  return html` <button class="primary" disabled=${busy} onClick=${merge}>${busy ? "Merging…" : "Merge"}</button>`;
+}
+
 function Gates({ t }: { t: Json }) {
   const gates = t.attempts.flatMap((a: Json, i: number) => a.gates.map((x: Json) => ({ i, x })));
   if (!gates.length) return html`<${Empty} text="No gate has run for this task." />`;
@@ -327,7 +348,7 @@ export function TaskView({ d, id, tab }: { d: Data; id: string; tab: string }) {
           <span class="note">${failedIds.length ? html`Failed claims: <a href=${"#claim-" + failedIds[0]} onClick=${goToClaim}>${failedIds.join(", ")}</a>. ` : ""}${envError ? "The same error happens on the base commit, so the environment is the likely cause: " + envError + ". Fix the environment, then retry the task." : "Retry the task, or rewrite the proof tests in Verification."}</span>
           <div class="toolbar"><${RetryTask} t=${t} setMsg=${setMsg} reload=${load} /> <${DropTask} t=${t} setMsg=${setMsg} /></div></section>`
       : null}
-    ${t.pr_url ? html`<section class="panel" aria-label="Pull request"><a class="pr-link" href=${t.pr_url} target="_blank">Open PR #${t.pr_number}</a></section>` : null}
+    ${t.pr_url ? html`<section class="panel" aria-label="Pull request"><a class="pr-link" href=${t.pr_url} target="_blank">Open PR #${t.pr_number}</a>${t.status === "done" ? html`<${MergePr} t=${t} reload=${load} />` : null}</section>` : null}
     ${msg[0] ? html`<p class=${msg[1] ? "FAIL" : "muted"} role="status">${msg[0]}</p>` : null}
     <${Stats}>
       <${Stat} label="Attempts" value=${t.attempts.length} />
