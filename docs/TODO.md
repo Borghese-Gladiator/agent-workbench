@@ -42,6 +42,8 @@
 - The user starts the local stack (`s2a-login`, Docker, `make up` in `app`, `yarn dev` in fender) in their own terminal. The daemon does not start it. It uses the running URLs (D3 in `docs/decision-local-validation.md`).
 - An error in the Docker logs fails the gate. When the logs of a container that a claim touches show a `Traceback` or an `ERROR` line during the run of the claim, the claim fails.
 - Two tasks in the same file share one database. The unique-title rule in the prompt is enough. Inserted rows stay after the run. Add state isolation or cleanup only when a real run shows a collision.
+- A scheduled job (`awb schedule`) is for the user's information only: the standup, the sprint, the teammate research, and Dreaming. A scheduled job does not handle PR reviews, fix code, start a task, or post a reply. The user starts that work in the app.
+- PR review handling is inside the app, not in a scheduled job. The user sees the findings and the review comments on a page, and the user starts each rerun and each fix.
 - Dreaming applies changes to memory files itself, and saves the text before and after each change, so the user can undo it. It runs weekly. A change to a skill is a proposal only. This replaces the earlier note: "nightly, proposals only, in `brain/proposed/[date].md`".
 
 ## Order of work
@@ -79,13 +81,22 @@ An `awb` run needs no API key and no token in a config file. It uses the logins 
 
 ### Review, learning and evals
 
+- [ ] **PR review inside the app, with a rerun on the latest changes.** The "Code reviews" page (`packages/daemon/ui/code-reviews.ts`) shows one list of findings for one run. Change it so that the user handles a PR review in the app:
+  - The page for a PR shows the findings of each review run: location, severity, summary, failure case and the simple alternative, in the form of the `code-review` skill. It also shows the GitHub review comments of the PR, with the state of each thread.
+  - A "Rerun review" button reviews the latest commit of the PR and gives a new list. Each finding shows `new`, `still open` or `fixed`, compared with the run before it. The page names the commit of each run.
+  - The page updates while a review runs and when it ends, with no reload.
+  - The user selects findings and clicks "Fix". This starts one task that fixes them on the same branch. The app does not post a reply on GitHub, because the user writes the replies.
+  - Reuse `reviewOne` and `fixFindings` in `packages/daemon/src/review.ts`.
+
+  Claim for the proof: on a PR with one review run, a new commit fixes finding F1. A click on "Rerun review" starts a run on the new commit, F1 shows `fixed`, and the other findings show `still open`. The page shows the new state with no reload. The page also lists the GitHub review comments of the PR.
 - [ ] **Dreaming: learn from each week.** A weekly job runs in the workbench with the cron feature (`awb schedule`). It uses the same time of day as the standup job, so that `schedule.json` has one more job, on one day of the week. An agent reads the sessions of the week. It finds each correction from the user, each request that the user made two times, and each job that the user did more than one time. For each one, it changes the memory files that `awb` uses, such as project memory, by itself (see "Decided"). It saves the text before and after each change. The cron feature already saves each run (`job_runs`: state, end, output), and `awb schedule runs` and `awb schedule output` show them. The web UI has no page for this. Add a web UI page that lists each Dreaming run with its changes, each shown as before and after. Claim for the proof: a week with a known correction gives a change in a memory file that would prevent it. The job shows in `awb schedule status`, and the run shows in the web UI page with its before and after text.
 
 ### Usability
 
 - [ ] **Approve or retry a failed claim.** The user can approve a failed claim when the user knows that the failure is acceptable. Today the gate fails the task when a claim fails, and the task cannot ship. The task page shows an "Approve" action for each failed claim, with a required note. An approved claim counts as passed for the gate. The PR body lists it as "Approved by the user, not proven by the run", with the note, and does not list it as passed. The task page shows "Retry task" today. Add "Retry" for one claim. Claim for the proof: on a task with one failed claim, "Approve" lets the task ship, the body marks the claim as approved by the user, and "Retry" for the claim runs that claim only.
 - [ ] **A "Merge" button for the PR on the task page.** The user clicks it to merge the PR of the task into the base branch (`main`, or `master` in the Klaviyo repos). Only a click by the user merges. No agent, skill or scheduled job calls the merge route. A click on a draft PR first moves it out of draft, because GitHub does not merge a draft. The button uses `gh pr merge --merge`, so that the merge makes a merge commit and no rebase. The button shows only when GitHub says the PR can merge. When the PR cannot merge, for example a check failed or a review is missing, the page shows the reason in place of the button. Claim for the proof: on a task with a mergeable PR, one click merges it into the base branch, and the task state becomes `PR merged`. A test fails if any code path other than the button route calls `gh pr merge`.
-- [ ] **Teammate research: the standup sources, for a teammate.** Run the same sources that the `standup` skill reads for the user, for a teammate: commits, PRs, `awb` tasks if any, Linear tickets, and Slack threads. Add a person argument to the standup source step, so that both share one code path. A web UI page shows the result, and `awb schedule` can run it at the standup time. Each item links to its source and has no item from memory. Claim for the proof: for one teammate, the result lists their commits and PRs of the day with links, and each matches `gh search` for that author.
+- [ ] **Teammate research: the standup sources, for a teammate.** Run the same sources that the `standup` skill reads for the user, for a teammate: commits, PRs, `awb` tasks if any, Linear tickets, and Slack threads. Add a person argument to the standup source step, so that both share one code path. A web UI page shows the result, and `awb schedule` can run it at the standup time. Each item links to its source and has no item from memory. The result starts with a short summary, "What you need to know": what the teammate works on, and what touches the user's own work. Each point of the summary links to an item in the list. Claims for the proof: for one teammate, the result lists their commits and PRs of the day with links, and each matches `gh search` for that author. Each point of the summary links to an item in the list.
+- [ ] **The sprint artifact lists my PRs of the week.** `awb:sprint` reads only Linear today. Add a section with the user's PRs of the week: open, merged and closed, with the review state of each. Reuse the PR source of the `standup` skill. Claim for the proof: the section matches `gh search prs --author @me` for the week.
 
 ### Klaviyo repos
 
@@ -109,7 +120,7 @@ An `awb` run needs no API key and no token in a config file. It uses the logins 
   - Pick the fix: list 3 small open bugs for each repo from the Advanced Reporting "Bugs and Tech Debt" project in Linear. The user picks one for each repo. Each needs one test claim and no browser claim. The user runs it with their own login.
 - [ ] **Multi-repo session proof.** `plan.md` adds `-C`. No run shows a Sentry issue that ends in a draft PR in `fender` from `~/Klaviyo/Repos`. Do this run by hand and record it.
   - Use the newest open Sentry issue in `#core-reporting-alerts` that points at fender code.
-- [ ] **Rewrite the web UI for usability.** This is required. The user runs it in a separate session. The goal is usability: the user opens a page and knows what happens and what to do next. The user names React Table and ShadCN with TailwindCSS as options. The library choice and any mock happen in that session. The new pages must show the content of these items: the task page and its end state (PR 87, PR 94), the Docker logs of a proof, the Dreaming page, "Approve" and "Retry" for a claim, the "Merge" button, and the teammate page.
+- [ ] **Rewrite the web UI for usability.** This is required. The user runs it in a separate session. The goal is usability: the user opens a page and knows what happens and what to do next. The user names React Table and ShadCN with TailwindCSS as options. The library choice and any mock happen in that session. The new pages must show the content of these items: the task page and its end state (PR 87, PR 94), the Docker logs of a proof, the PR review page, the Dreaming page, "Approve" and "Retry" for a claim, the "Merge" button, and the teammate page.
   - Add a live view of a stack: one line for each task with its state (waiting, doing, proving, shipped, failed), and nothing else.
 
 ## Blocked
@@ -130,8 +141,8 @@ An `awb` run needs no API key and no token in a config file. It uses the logins 
   - **Question:** Does `awb` start a task for each ticket without the user, or does the user pick the tickets from the sprint artifact first?
   - **Suggested answer:** the user picks. The sprint artifact lists the tickets, and each picked ticket becomes one task. The status of each ticket and PR shows in the weekly artifact.
 - [ ] **Debug each new Sentry issue from `#core-reporting-alerts`.** The note says "auto debug Sentry as they come into the #core-reporting-alerts channel (webhook?)". Slack thread: https://klaviyo.slack.com/archives/C02BGV4N5GT/p1797557854695059. `awb:triage` and `awb:fix` exist.
-  - **Question:** Does a new issue start `awb:fix` at once, or does `awb:triage` run first and the user picks?
-  - **Suggested answer:** `awb schedule` reads the channel each hour (no webhook), runs `awb:triage` on each new issue, and starts `awb:fix` only for a `fix` verdict. The fix stops at a draft PR.
+  - **Question:** Where does the user see the new issues, and where does the user start the fix?
+  - **Suggested answer:** a scheduled job reads the channel each hour (no webhook) and runs `awb:triage` on each new issue. This is information only (see "Decided"). An app page lists each issue with its verdict. The user clicks "Fix" to start `awb:fix`, which stops at a draft PR.
 - [ ] **Compare `awb` with lamina.** Johannes Traa presented a dev harness alternative: https://github.com/klaviyo/lamina.
   - **Question:** Do you want a comparison (what lamina does that `awb` does not, and the reverse), or is this only a reference?
   - **Suggested answer:** a one-page comparison. Take each idea that `awb` lacks and add it to this file as an item.
@@ -210,13 +221,15 @@ The raw notes at the end of this file are sorted into items. Nothing is lost.
 | Local validation, full Klaviyo demos, a video demo for each feature | "Local Klaviyo validation" |
 | PR description templates, 5 good and 5 bad examples | "PR taste file" |
 | Observability | "Unclear: Observability" |
-| Artifacts for my PRs each week and the tasks to do | `awb:sprint` (done), "An artifact for each PR stack" |
+| Artifacts for my PRs each week and the tasks to do | "The sprint artifact lists my PRs of the week" |
+| Produce artifacts as things are completed | "An artifact for each PR stack" |
+| Research what teammates do, and explain what I need to know | "Teammate research" |
 | Cron tasks, standup skill, run on a loop | Done: PR 90 |
 | Upcoming tickets, implement each, status of each | "Unclear: Ticket autopilot" |
 | Dreaming, every night at 11 | "Dreaming", with the newer spec in "Decided" |
 | Evals | Done: PR 92 |
 | Automatic adversarial code review | Done: PR 96 |
-| PR review handling | `awb:respond` (done) |
+| PR review handling | "PR review inside the app" |
 | Auto debug of Sentry from `#core-reporting-alerts` | "Unclear: Debug each new Sentry issue" |
 | A good PR review example, and the noise in a Test Plan | "PR taste file" and "Examples" |
 | Lamina, the dev harness alternative | "Unclear: Compare `awb` with lamina" |
